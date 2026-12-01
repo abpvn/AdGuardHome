@@ -220,7 +220,6 @@ func TestServer_processInitial_resolvesClientOnce(t *testing.T) {
 	require.Equal(t, resultCodeSuccess, rc)
 	require.Equal(t, 1, getClientCalls)
 	require.Same(t, cli, dctx.cli)
-	require.NotNil(t, dctx.setts)
 	assert.Equal(t, cliID, dctx.setts.ClientName)
 
 	// Setting up custom upstreams reuses the resolved client instead of

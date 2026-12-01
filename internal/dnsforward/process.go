@@ -27,8 +27,9 @@ type dnsContext struct {
 	// the processors of this request.
 	cli *client.Persistent
 
-	// setts are the filtering settings for the client.
-	setts *filtering.Settings
+	// setts are the filtering settings for the client.  It is embedded so that
+	// the DNS query path doesn't allocate a separate Settings per request.
+	setts filtering.Settings
 
 	result *filtering.Result
 
@@ -154,7 +155,7 @@ func (s *Server) processInitial(
 
 	// Get the client-specific filtering settings.
 	dctx.protectionEnabled, _ = s.UpdatedProtectionStatus(ctx)
-	dctx.setts = s.clientRequestFilteringSettings(dctx)
+	s.clientRequestFilteringSettings(dctx)
 
 	return resultCodeSuccess
 }

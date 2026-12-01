@@ -106,8 +106,7 @@ func TestPerClientFilteringRegression(t *testing.T) {
 	require.Equal(t, 1, getClientCalls)
 	require.Same(t, cli, dctx.cli)
 
-	setts := dctx.setts
-	require.NotNil(t, setts)
+	setts := &dctx.setts
 	assert.Equal(t, cli.Name, setts.ClientName)
 	assert.Equal(t, testClientAddrPort.Addr(), setts.ClientIP)
 	assert.Equal(t, cli.Tags, setts.ClientTags)

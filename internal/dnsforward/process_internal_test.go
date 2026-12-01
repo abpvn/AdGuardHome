@@ -196,7 +196,7 @@ func TestServer_ProcessFilteringAfterResponse(t *testing.T) {
 
 			resp := newResp(dns.RcodeSuccess, tc.req, tc.respAns)
 			dctx := &dnsContext{
-				setts: &filtering.Settings{
+				setts: filtering.Settings{
 					FilteringEnabled:  true,
 					ProtectionEnabled: true,
 				},

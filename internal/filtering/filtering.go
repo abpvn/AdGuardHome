@@ -355,15 +355,23 @@ func (d *DNSFilter) SetEnabled(enabled bool) {
 
 // Settings returns filtering settings.
 func (d *DNSFilter) Settings() (s *Settings) {
+	s = &Settings{}
+	d.SettingsInto(s)
+
+	return s
+}
+
+// SettingsInto fills setts with the global filtering settings.  It allows the
+// caller to provide the storage for the settings, avoiding a per-request heap
+// allocation on the DNS query path.  setts must not be nil.
+func (d *DNSFilter) SettingsInto(setts *Settings) {
 	d.confMu.RLock()
 	defer d.confMu.RUnlock()
 
-	return &Settings{
-		FilteringEnabled:    atomic.LoadUint32(&d.conf.enabled) != 0,
-		SafeSearchEnabled:   d.conf.SafeSearchConf.Enabled,
-		SafeBrowsingEnabled: d.conf.SafeBrowsingEnabled,
-		ParentalEnabled:     d.conf.ParentalEnabled,
-	}
+	setts.FilteringEnabled = atomic.LoadUint32(&d.conf.enabled) != 0
+	setts.SafeSearchEnabled = d.conf.SafeSearchConf.Enabled
+	setts.SafeBrowsingEnabled = d.conf.SafeBrowsingEnabled
+	setts.ParentalEnabled = d.conf.ParentalEnabled
 }
 
 // WriteDiskConfig - write configuration

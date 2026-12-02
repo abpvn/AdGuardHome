@@ -149,7 +149,7 @@ func TestServer_filterDNSResponse(t *testing.T) {
 
 			dctx := &dnsContext{
 				proxyCtx: pctx,
-				setts: &filtering.Settings{
+				setts: filtering.Settings{
 					ProtectionEnabled: true,
 					FilteringEnabled:  true,
 				},

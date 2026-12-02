@@ -15,9 +15,12 @@ import (
 
 // clientRequestFilteringSettings builds the filtering settings from the global
 // defaults and the client resolved in dctx.  It doesn't look the client up
-// again.
-func (s *Server) clientRequestFilteringSettings(dctx *dnsContext) (setts *filtering.Settings) {
-	setts = s.dnsFilter.Settings()
+// again.  The settings are stored in dctx, which is allocated once per request,
+// so no separate Settings allocation is needed.
+func (s *Server) clientRequestFilteringSettings(dctx *dnsContext) {
+	setts := &dctx.setts
+	*setts = filtering.Settings{}
+	s.dnsFilter.SettingsInto(setts)
 	setts.ProtectionEnabled = dctx.protectionEnabled
 
 	s.dnsFilter.ApplyGlobalFiltering(dctx.proxyCtx.Addr.Addr(), setts)
@@ -25,8 +28,6 @@ func (s *Server) clientRequestFilteringSettings(dctx *dnsContext) (setts *filter
 		dctx.cli.ApplyToSettings(setts)
 	}
 	s.dnsFilter.ApplyClientBlockedServices(setts)
-
-	return setts
 }
 
 // filterDNSRequest applies the dnsFilter and sets dctx.proxyCtx.Res if the
@@ -41,7 +42,7 @@ func (s *Server) filterDNSRequest(
 	q := req.Question[0]
 	host := strings.TrimSuffix(q.Name, ".")
 
-	resVal, err := s.dnsFilter.CheckHost(host, q.Qtype, dctx.setts)
+	resVal, err := s.dnsFilter.CheckHost(host, q.Qtype, &dctx.setts)
 	if err != nil {
 		return nil, fmt.Errorf("checking host %q: %w", host, err)
 	}
@@ -124,7 +125,7 @@ func (s *Server) filterDNSResponse(
 	l *slog.Logger,
 	dctx *dnsContext,
 ) (err error) {
-	setts := dctx.setts
+	setts := &dctx.setts
 	if !setts.FilteringEnabled {
 		return nil
 	}

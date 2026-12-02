@@ -533,6 +533,31 @@ type ClientFilteringConfig struct {
 	UserRules        []string
 }
 
+func (d *DNSFilter) buildAndInstallClientFilteringEngine(
+	ctx context.Context,
+	cfg ClientFilteringConfig,
+) {
+	if d.HasClientFilteringEngine(cfg.Name) {
+		return
+	}
+
+	a, err := d.buildClientFilteringEngine(ctx, cfg.Name, cfg.WhitelistFilters, cfg.Filters, cfg.UserRules)
+	if err != nil {
+		d.logger.ErrorContext(
+			ctx,
+			"filtering: init client filtering failed",
+			"client", cfg.Name,
+			slogutil.KeyError, err,
+		)
+
+		return
+	}
+
+	if !d.installClientFilteringEngine(cfg.Name, a) {
+		a.close(ctx, d.logger)
+	}
+}
+
 // InitForClients builds and installs filtering engines for clients.  Builds run
 // concurrently with bounded parallelism, while installation is serialized under
 // the client engine lock.
@@ -542,13 +567,7 @@ func (d *DNSFilter) InitForClients(ctx context.Context, clients []ClientFilterin
 	}
 
 	start := time.Now()
-	limit := runtime.GOMAXPROCS(0)
-	if limit < 1 {
-		limit = 1
-	}
-	if limit > len(clients) {
-		limit = len(clients)
-	}
+	limit := max(1, min(runtime.GOMAXPROCS(0), len(clients)))
 
 	d.logger.InfoContext(
 		ctx,
@@ -562,14 +581,6 @@ func (d *DNSFilter) InitForClients(ctx context.Context, clients []ClientFilterin
 
 	for _, c := range clients {
 		c := c
-
-		d.clientEngineLock.RLock()
-		_, ok := d.ClientsFilteringEngine[c.Name]
-		d.clientEngineLock.RUnlock()
-		if ok {
-			continue
-		}
-
 		wg.Add(1)
 		sem <- struct{}{}
 
@@ -577,21 +588,7 @@ func (d *DNSFilter) InitForClients(ctx context.Context, clients []ClientFilterin
 			defer wg.Done()
 			defer func() { <-sem }()
 
-			a, err := d.buildClientFilteringEngine(ctx, cfg.Name, cfg.WhitelistFilters, cfg.Filters, cfg.UserRules)
-			if err != nil {
-				d.logger.ErrorContext(
-					ctx,
-					"filtering: init client filtering failed",
-					"client", cfg.Name,
-					slogutil.KeyError, err,
-				)
-
-				return
-			}
-
-			if !d.installClientFilteringEngine(cfg.Name, a) {
-				a.close(ctx, d.logger)
-			}
+			d.buildAndInstallClientFilteringEngine(ctx, cfg)
 		}(c)
 	}
 

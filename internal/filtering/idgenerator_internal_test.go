@@ -58,9 +58,52 @@ func TestIDGenerator_Fix(t *testing.T) {
 	}
 }
 
+func TestIDGenerator_FixAll(t *testing.T) {
+	t.Parallel()
+
+	filters := []FilterYAML{{Filter: Filter{ID: 1}}}
+	whitelist := []FilterYAML{{Filter: Filter{ID: 1}}}
+	clients := []ClientFilterYAML{{
+		FilterYAML: &FilterYAML{Filter: Filter{ID: 1}},
+	}, {
+		FilterYAML: &FilterYAML{Filter: Filter{ID: 2}},
+	}}
+
+	g := newIDGenerator(1, testLogger)
+	g.fixAll(filters, whitelist, clients)
+
+	assertUniqueIDs(t, filters)
+	assertUniqueIDs(t, whitelist)
+	assertUniqueClientIDs(t, clients)
+
+	uc := aghalg.UniqChecker[rules.ListID]{}
+	for _, f := range filters {
+		uc.Add(f.ID)
+	}
+	for _, f := range whitelist {
+		uc.Add(f.ID)
+	}
+	for _, f := range clients {
+		uc.Add(f.ID)
+	}
+
+	assert.NoError(t, uc.Validate())
+}
+
 // assertUniqueIDs is a test helper that asserts that the IDs of filters are
 // unique.
 func assertUniqueIDs(tb testing.TB, flts []FilterYAML) {
+	tb.Helper()
+
+	uc := aghalg.UniqChecker[rules.ListID]{}
+	for _, f := range flts {
+		uc.Add(f.ID)
+	}
+
+	assert.NoError(tb, uc.Validate())
+}
+
+func assertUniqueClientIDs(tb testing.TB, flts []ClientFilterYAML) {
 	tb.Helper()
 
 	uc := aghalg.UniqChecker[rules.ListID]{}

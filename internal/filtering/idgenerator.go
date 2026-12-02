@@ -45,7 +45,18 @@ func (g *idGenerator) next() (id rules.ListID) {
 
 // fix ensures that flts all have unique IDs.
 func (g *idGenerator) fix(flts []FilterYAML) {
+	g.fixWithSet(flts, container.NewMapSet[rules.ListID]())
+}
+
+// fixAll ensures that all filter lists have globally unique IDs.
+func (g *idGenerator) fixAll(filters, whitelist []FilterYAML, clients []ClientFilterYAML) {
 	set := container.NewMapSet[rules.ListID]()
+	g.fixWithSet(filters, set)
+	g.fixWithSet(whitelist, set)
+	g.fixClientWithSet(clients, set)
+}
+
+func (g *idGenerator) fixWithSet(flts []FilterYAML, set *container.MapSet[rules.ListID]) {
 	for i, f := range flts {
 		id := f.ID
 		if id == 0 {
@@ -77,9 +88,7 @@ func (g *idGenerator) fix(flts []FilterYAML) {
 	}
 }
 
-// fix ensures that flts all have unique IDs.
-func (g *idGenerator) fixClient(flts []ClientFilterYAML) {
-	set := container.NewMapSet[rules.ListID]()
+func (g *idGenerator) fixClientWithSet(flts []ClientFilterYAML, set *container.MapSet[rules.ListID]) {
 	for i, f := range flts {
 		id := f.ID
 		if id == 0 {

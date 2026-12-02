@@ -23,6 +23,7 @@ import (
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/urlfilter"
 	"github.com/AdguardTeam/urlfilter/filterlist"
+	"github.com/AdguardTeam/urlfilter/rules"
 )
 
 // filterDir is the subdirectory of a data directory to store downloaded
@@ -223,6 +224,41 @@ func (d *DNSFilter) filterExistsLocked(url string) (ok bool) {
 
 	for _, f := range d.conf.WhitelistFilters {
 		if f.URL == url {
+			return true
+		}
+	}
+
+	return false
+}
+
+// AssignUniqueFilterID assigns a globally unique filter ID when flt.ID is zero
+// or already used by another filter.
+func (d *DNSFilter) AssignUniqueFilterID(flt *FilterYAML) {
+	d.conf.filtersMu.Lock()
+	defer d.conf.filtersMu.Unlock()
+
+	for flt.ID == 0 || d.filterIDExistsLocked(flt.ID) {
+		flt.ID = d.idGen.next()
+	}
+}
+
+// filterIDExistsLocked reports whether id is used by any known filter.
+// d.filtersMu is expected to be locked.
+func (d *DNSFilter) filterIDExistsLocked(id rules.ListID) (ok bool) {
+	for i := range d.conf.Filters {
+		if d.conf.Filters[i].ID == id {
+			return true
+		}
+	}
+
+	for i := range d.conf.WhitelistFilters {
+		if d.conf.WhitelistFilters[i].ID == id {
+			return true
+		}
+	}
+
+	for i := range d.conf.ClientsFilters {
+		if d.conf.ClientsFilters[i].ID == id {
 			return true
 		}
 	}

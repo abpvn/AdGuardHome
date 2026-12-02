@@ -1244,9 +1244,7 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 	d.conf.WhitelistFilters = deduplicateFilters(d.conf.WhitelistFilters)
 	d.conf.ClientsFilters = deduplicateClientFilters(d.conf.ClientsFilters)
 
-	d.idGen.fix(d.conf.Filters)
-	d.idGen.fix(d.conf.WhitelistFilters)
-	d.idGen.fixClient(d.conf.ClientsFilters)
+	d.idGen.fixAll(d.conf.Filters, d.conf.WhitelistFilters, d.conf.ClientsFilters)
 
 	return d, nil
 }

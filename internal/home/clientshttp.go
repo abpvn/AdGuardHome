@@ -464,6 +464,7 @@ func appendClientFilter(addedFiltersIndexs []int, filtersYAML []filtering.Filter
 		for index, fy := range filtersYAML {
 			if slices.Contains(addedFiltersIndexs, index) {
 				fy := fy
+				globalContext.filters.AssignUniqueFilterID(&fy)
 				ok, _ := globalContext.filters.Update(&fy)
 				if ok {
 					names := map[string]string{}

@@ -112,7 +112,7 @@ func initDNS(
 	// Build the client engines before the DNS server starts, so that the first
 	// query for a client doesn't have to read filter files or take the engine
 	// write lock.
-	globalContext.clients.initAllClientDNSFtl()
+	globalContext.clients.initAllClientDNSFtl(ctx)
 
 	// Download GeoIP database if needed
 	err = downloadGeoIPDatabase(ctx, baseLogger)

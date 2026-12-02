@@ -800,7 +800,7 @@ func (clients *clientsContainer) ensureClientDNSFtl(c *client.Persistent) {
 // initAllClientDNSFtl builds the filtering engines of all persistent clients
 // that use their own filters.  It must be called after the filtering module is
 // created and before the DNS server starts serving queries.
-func (clients *clientsContainer) initAllClientDNSFtl() {
+func (clients *clientsContainer) initAllClientDNSFtl(ctx context.Context) {
 	if globalContext.filters == nil || clients.storage == nil {
 		return
 	}
@@ -814,9 +814,21 @@ func (clients *clientsContainer) initAllClientDNSFtl() {
 		return true
 	})
 
+	cfgs := make([]filtering.ClientFilteringConfig, 0, len(cs))
 	for _, c := range cs {
-		clients.ensureClientDNSFtl(c)
+		if c.UseGlobalFilters {
+			continue
+		}
+
+		cfgs = append(cfgs, filtering.ClientFilteringConfig{
+			Name:             c.Name,
+			WhitelistFilters: c.WhitelistFilters,
+			Filters:          c.Filters,
+			UserRules:        c.UserRules,
+		})
 	}
+
+	globalContext.filters.InitForClients(ctx, cfgs)
 }
 
 // updateClientDNSFtl Update DNSFilter for client

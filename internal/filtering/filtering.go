@@ -806,6 +806,8 @@ func ruleListFromFilter(f Filter) (rl filterlist.Interface, skip bool, err error
 
 // Initialize urlfilter objects.
 func (d *DNSFilter) initFiltering(ctx context.Context, allowFilters, blockFilters []Filter) (err error) {
+	start := time.Now()
+
 	rulesStorage, err := newRuleStorage(blockFilters)
 	if err != nil {
 		return err
@@ -833,7 +835,13 @@ func (d *DNSFilter) initFiltering(ctx context.Context, allowFilters, blockFilter
 	// Make sure that the OS reclaims memory as soon as possible.
 	debug.FreeOSMemory()
 
-	d.logger.DebugContext(ctx, "initialized filtering engine")
+	d.logger.DebugContext(
+		ctx,
+		"initialized filtering engine",
+		"block_filters", len(blockFilters),
+		"allow_filters", len(allowFilters),
+		"elapsed", time.Since(start),
+	)
 
 	return nil
 }

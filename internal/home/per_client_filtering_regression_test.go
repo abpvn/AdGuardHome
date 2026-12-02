@@ -71,7 +71,7 @@ func TestPerClientFilteringRegression(t *testing.T) {
 	t.Run("warm_at_startup", func(t *testing.T) {
 		// No query has been made yet, so the engine can only exist if startup
 		// built it.
-		clients.initAllClientDNSFtl()
+		clients.initAllClientDNSFtl(ctx)
 
 		assert.True(t, globalContext.filters.HasClientFilteringEngine(ownClient.Name))
 		assert.False(t, globalContext.filters.HasClientFilteringEngine(globalClient.Name))

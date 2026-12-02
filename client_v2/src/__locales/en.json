@@ -323,7 +323,6 @@
   "dns_rate_limit_title": "Rate limit",
   "dns_rate_limit_value": "%value% req/s",
   "dns_rewrite_exists": "This DNS rewrite already exists",
-  "dns_rewrite_same": "You can’t rewrite to the same domain or wildcard",
   "dns_allowlists": "DNS allowlists",
   "dns_blocklists": "DNS blocklists",
   "dns_rewrites": "DNS rewrites",

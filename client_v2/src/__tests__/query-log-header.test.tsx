@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 
 import { Header } from 'panel/components/QueryLog/blocks/Header/Header';
 import { copyInDom } from './helpers/copy';
@@ -88,6 +89,12 @@ const defaultProps = {
 const renderHeader = (overrides: Record<string, unknown> = {}) =>
     render(() => <Header {...defaultProps} {...overrides} />);
 
+const searchInput = () => screen.getByTestId('query-log-search-input') as HTMLInputElement;
+
+const typeIntoSearch = (value: string) => {
+    fireEvent.input(searchInput(), { target: { value } });
+};
+
 describe('QueryLog Header search loading state', () => {
     it('keeps the clear button visible while loading when there is text', () => {
         renderHeader({ currentSearch: 'example.org', isLoading: true });
@@ -128,5 +135,88 @@ describe('QueryLog Header search loading state', () => {
         expect(screen.getByTestId('faq-tooltip')).toHaveTextContent(
             copyInDom('query_log_strict_search'),
         );
+    });
+});
+
+describe('QueryLog Header search input sync', () => {
+    const renderControlledHeader = (initialSearch = '') => {
+        const [currentSearch, setCurrentSearch] = createSignal(initialSearch);
+        const onSearch = vi.fn();
+
+        render(() => (
+            <Header
+                currentSearch={currentSearch()}
+                currentStatus="all"
+                currentReason="all"
+                currentClient=""
+                isLoading={false}
+                onSearch={onSearch}
+                onRefresh={vi.fn()}
+                onStatusFilterChange={vi.fn()}
+                onReasonFilterChange={vi.fn()}
+                onClientFilterChange={vi.fn()}
+            />
+        ));
+
+        return { setCurrentSearch, onSearch };
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        cleanup();
+    });
+
+    it('keeps the typed text when the submitted value is echoed back', () => {
+        const { setCurrentSearch, onSearch } = renderControlledHeader();
+
+        typeIntoSearch('A ');
+        vi.advanceTimersByTime(500);
+
+        expect(onSearch).toHaveBeenCalledWith('A');
+
+        setCurrentSearch('A');
+
+        expect(searchInput().value).toBe('A ');
+    });
+
+    it('applies an external search value', () => {
+        const { setCurrentSearch } = renderControlledHeader();
+
+        setCurrentSearch('blocked.example');
+
+        expect(searchInput().value).toBe('blocked.example');
+    });
+
+    it('applies an external value that repeats an earlier submission', () => {
+        const { setCurrentSearch, onSearch } = renderControlledHeader();
+
+        typeIntoSearch('A');
+        vi.advanceTimersByTime(500);
+        expect(onSearch).toHaveBeenCalledWith('A');
+
+        setCurrentSearch('B');
+        expect(searchInput().value).toBe('B');
+
+        setCurrentSearch('A');
+        expect(searchInput().value).toBe('A');
+    });
+
+    it('cancels the pending search when cleared and stays empty', () => {
+        const { setCurrentSearch, onSearch } = renderControlledHeader();
+
+        typeIntoSearch('A');
+        fireEvent.click(screen.getByTestId('query-log-search-clear-button'));
+
+        vi.advanceTimersByTime(500);
+
+        expect(onSearch).toHaveBeenCalledTimes(1);
+        expect(onSearch).toHaveBeenCalledWith('');
+
+        setCurrentSearch('');
+        expect(searchInput().value).toBe('');
     });
 });

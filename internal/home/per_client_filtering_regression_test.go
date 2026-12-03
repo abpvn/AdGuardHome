@@ -1,13 +1,19 @@
 package home
 
 import (
+	"net/http"
 	"net/netip"
+	"path/filepath"
 	"testing"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
 	"github.com/AdguardTeam/AdGuardHome/internal/client"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
+	"github.com/AdguardTeam/AdGuardHome/internal/stats"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/testutil"
+	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,9 +75,9 @@ func TestPerClientFilteringRegression(t *testing.T) {
 	require.NoError(t, clients.storage.Add(ctx, globalClient))
 
 	t.Run("warm_at_startup", func(t *testing.T) {
-		// No query has been made yet, so the engine can only exist if startup
-		// built it.
-		clients.initAllClientDNSFtl()
+		// No query has been made yet, so the engine can only exist if the warmup
+		// pass built it.
+		clients.initAllClientDNSFtl(ctx)
 
 		assert.True(t, globalContext.filters.HasClientFilteringEngine(ownClient.Name))
 		assert.False(t, globalContext.filters.HasClientFilteringEngine(globalClient.Name))
@@ -173,4 +179,76 @@ func TestPerClientFilteringRegression(t *testing.T) {
 		assert.True(t, res.IsClientFiltered)
 		assert.True(t, globalContext.filters.HasClientFilteringEngine(ownClient.Name))
 	})
+}
+
+func TestPerClientFilteringSelectiveWarmup(t *testing.T) {
+	prevFilters := globalContext.filters
+	prevStats := globalContext.stats
+	t.Cleanup(func() {
+		globalContext.filters = prevFilters
+		globalContext.stats = prevStats
+	})
+
+	globalContext.filters = newRegressionFilter(t)
+
+	statsCtx, err := stats.New(stats.Config{
+		Logger:            slogutil.NewDiscardLogger(),
+		ShouldCountClient: func([]string) bool { return true },
+		Filename:          filepath.Join(t.TempDir(), "stats.db"),
+		Limit:             timeutil.Day,
+		Enabled:           true,
+		HTTPReg:           &aghtest.Registrar{OnRegister: func(_, _ string, _ http.HandlerFunc) {}},
+	})
+	require.NoError(t, err)
+
+	statsCtx.Start()
+	testutil.CleanupAndRequireSuccess(t, statsCtx.Close)
+	globalContext.stats = statsCtx
+
+	clients := newClientsContainer(t)
+
+	var (
+		activeClient = &client.Persistent{
+			Name:             "active-client",
+			UID:              client.NewUID(),
+			IPs:              []netip.Addr{netip.MustParseAddr("192.0.2.20")},
+			UseGlobalFilters: false,
+			UserRules:        []string{"||active.example^"},
+		}
+		inactiveClient = &client.Persistent{
+			Name:             "inactive-client",
+			UID:              client.NewUID(),
+			IPs:              []netip.Addr{netip.MustParseAddr("192.0.2.21")},
+			UseGlobalFilters: false,
+			UserRules:        []string{"||inactive.example^"},
+		}
+	)
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, clients.storage.Add(ctx, activeClient))
+	require.NoError(t, clients.storage.Add(ctx, inactiveClient))
+
+	statsCtx.Update(&stats.Entry{
+		Client: activeClient.IPs[0].String(),
+		Domain: "example.com",
+		Result: stats.RNotFiltered,
+	})
+
+	clients.initAllClientDNSFtl(ctx)
+
+	assert.True(t, globalContext.filters.HasClientFilteringEngine(activeClient.Name))
+	assert.False(t, globalContext.filters.HasClientFilteringEngine(inactiveClient.Name))
+
+	setts := &filtering.Settings{
+		ClientName:        inactiveClient.Name,
+		ClientIP:          inactiveClient.IPs[0],
+		FilteringEnabled:  true,
+		ProtectionEnabled: true,
+		UserRules:         inactiveClient.UserRules,
+	}
+
+	res, err := globalContext.filters.CheckHostRules("inactive.example", dns.TypeA, setts)
+	require.NoError(t, err)
+	assert.Equal(t, filtering.FilteredBlockList, res.Reason)
+	assert.True(t, globalContext.filters.HasClientFilteringEngine(inactiveClient.Name))
 }

@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghos"
@@ -289,12 +291,16 @@ type DNSFilter struct {
 	rulesStorageAllow    *filterlist.RuleStorage
 	filteringEngineAllow *urlfilter.DNSEngine
 
-	ClientsRulesStorage    map[string]*filterlist.RuleStorage
-	ClientsFilteringEngine map[string]*urlfilter.DNSEngine
+	// clientEngines maps a client name to its compiled filtering engine.  When
+	// multiple clients share the same effective filter configuration, they point
+	// to the same sharedClientEngine.
+	clientEngines map[string]*sharedClientEngine
 
-	ClientsRulesStorageAllow    map[string]*filterlist.RuleStorage
-	ClientsFilteringEngineAllow map[string]*urlfilter.DNSEngine
+	// sharedClientEngines deduplicates compiled client engines by fingerprint.
+	sharedClientEngines map[string]*sharedClientEngine
 
+	// ClientsGlobalCustomRules tracks clients that use the global custom rules.
+	// It describes client configuration rather than a compiled engine.
 	ClientsGlobalCustomRules map[string]bool
 
 	safeSearch SafeSearch
@@ -333,7 +339,8 @@ type DNSFilter struct {
 
 	safeFSPatterns []string
 
-	clientEngineLock sync.RWMutex
+	clientEngineLock      sync.RWMutex
+	clientEngineInitGroup singleflight.Group
 }
 
 // Filter represents a filter list
@@ -806,6 +813,8 @@ func ruleListFromFilter(f Filter) (rl filterlist.Interface, skip bool, err error
 
 // Initialize urlfilter objects.
 func (d *DNSFilter) initFiltering(ctx context.Context, allowFilters, blockFilters []Filter) (err error) {
+	start := time.Now()
+
 	rulesStorage, err := newRuleStorage(blockFilters)
 	if err != nil {
 		return err
@@ -833,7 +842,13 @@ func (d *DNSFilter) initFiltering(ctx context.Context, allowFilters, blockFilter
 	// Make sure that the OS reclaims memory as soon as possible.
 	debug.FreeOSMemory()
 
-	d.logger.DebugContext(ctx, "initialized filtering engine")
+	d.logger.DebugContext(
+		ctx,
+		"initialized filtering engine",
+		"block_filters", len(blockFilters),
+		"allow_filters", len(allowFilters),
+		"elapsed", time.Since(start),
+	)
 
 	return nil
 }
@@ -949,7 +964,7 @@ func (d *DNSFilter) HasClientFilteringEngine(name string) (ok bool) {
 	d.clientEngineLock.RLock()
 	defer d.clientEngineLock.RUnlock()
 
-	_, ok = d.ClientsFilteringEngine[name]
+	_, ok = d.clientEngines[name]
 
 	return ok
 }
@@ -976,31 +991,67 @@ func (d *DNSFilter) RenameClientEngine(oldName, newName string) {
 	d.clientEngineLock.Lock()
 	defer d.clientEngineLock.Unlock()
 
-	if _, ok := d.ClientsFilteringEngine[oldName]; !ok {
+	shared, ok := d.clientEngines[oldName]
+	if !ok {
 		return
 	}
 
-	d.ClientsRulesStorage[newName] = d.ClientsRulesStorage[oldName]
-	d.ClientsFilteringEngine[newName] = d.ClientsFilteringEngine[oldName]
-	d.ClientsRulesStorageAllow[newName] = d.ClientsRulesStorageAllow[oldName]
-	d.ClientsFilteringEngineAllow[newName] = d.ClientsFilteringEngineAllow[oldName]
+	if oldName == newName {
+		return
+	}
 
-	if ok := d.ClientsGlobalCustomRules[oldName]; ok {
+	if existing, exists := d.clientEngines[newName]; exists && existing != shared {
+		d.detachClientEngineLocked(newName, existing)
+	}
+
+	d.clientEngines[newName] = shared
+	delete(d.clientEngines, oldName)
+
+	if used := d.ClientsGlobalCustomRules[oldName]; used {
 		delete(d.ClientsGlobalCustomRules, oldName)
 		d.ClientsGlobalCustomRules[newName] = true
 	}
-
-	d.deleteClientEngineLocked(oldName)
 }
 
 // deleteClientEngineLocked removes all the engines of the client.  The caller
 // must hold d.clientEngineLock for writing.  The global-custom-rules flag is
 // left intact, as it describes the client configuration rather than an engine.
 func (d *DNSFilter) deleteClientEngineLocked(name string) {
-	delete(d.ClientsRulesStorage, name)
-	delete(d.ClientsFilteringEngine, name)
-	delete(d.ClientsRulesStorageAllow, name)
-	delete(d.ClientsFilteringEngineAllow, name)
+	shared, ok := d.clientEngines[name]
+	if !ok {
+		return
+	}
+
+	delete(d.clientEngines, name)
+	d.detachSharedClientEngineLocked(shared)
+}
+
+// detachClientEngineLocked removes a client's reference to shared.  The caller
+// must hold d.clientEngineLock for writing.
+func (d *DNSFilter) detachClientEngineLocked(name string, shared *sharedClientEngine) {
+	delete(d.clientEngines, name)
+	d.detachSharedClientEngineLocked(shared)
+}
+
+// detachSharedClientEngineLocked decrements shared's refcount and removes it
+// from the shared cache when it becomes unused.  The caller must hold
+// d.clientEngineLock for writing.
+//
+// The artifacts are not closed immediately because in-flight DNS queries may
+// still hold pointers to the compiled engines.  RuleStorage.Close releases
+// resources, but closing under a possible reader is unsafe; the pre-shared
+// implementation also did not close client storages on delete.
+func (d *DNSFilter) detachSharedClientEngineLocked(shared *sharedClientEngine) {
+	if shared == nil {
+		return
+	}
+
+	shared.refCount--
+	if shared.refCount > 0 {
+		return
+	}
+
+	delete(d.sharedClientEngines, shared.key)
 }
 
 func (d *DNSFilter) getFilteringEngine(setts *Settings) (filteringEngineAllow, filteringEngine *urlfilter.DNSEngine, isClientFiltering bool) {
@@ -1009,10 +1060,10 @@ func (d *DNSFilter) getFilteringEngine(setts *Settings) (filteringEngineAllow, f
 	if setts.ClientName != "" && !setts.UseGlobalFilters {
 		d.clientEngineLock.RLock()
 		defer d.clientEngineLock.RUnlock()
-		clientFilteringEngine, ok := d.ClientsFilteringEngine[setts.ClientName]
+		shared, ok := d.clientEngines[setts.ClientName]
 		if ok {
-			filteringEngineAllow = d.ClientsFilteringEngineAllow[setts.ClientName]
-			filteringEngine = clientFilteringEngine
+			filteringEngineAllow = shared.artifacts.filteringEngineAllow
+			filteringEngine = shared.artifacts.filteringEngine
 			isClientFiltering = true
 		}
 	}
@@ -1126,10 +1177,16 @@ func (d *DNSFilter) matchHost(
 		return Result{}, nil
 	}
 	if setts.ClientName != "" && !setts.UseGlobalFilters && !d.HasClientFilteringEngine(setts.ClientName) {
-		// Engines are normally built before the server starts serving queries.
-		// This is a fallback for engines invalidated by a filter update, which
-		// deletes them so that they are rebuilt from fresh filter data.
-		d.InitForClient(setts.ClientName, setts.ClientWhiteListFilters, setts.ClientFilters, setts.UserRules)
+		// Engines are normally warmed up in background.  This on-demand fallback
+		// keeps filtering correctness for first queries or after invalidation.
+		// buildAndInstallClientFilteringEngine deduplicates concurrent builds for
+		// the same client.
+		d.buildAndInstallClientFilteringEngine(context.TODO(), ClientFilteringConfig{
+			Name:             setts.ClientName,
+			WhitelistFilters: setts.ClientWhiteListFilters,
+			Filters:          setts.ClientFilters,
+			UserRules:        setts.UserRules,
+		})
 	}
 	return d.processMatchHost(host, rrtype, setts)
 }
@@ -1161,19 +1218,17 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 	d = &DNSFilter{
 		logger: c.Logger,
 		// #nosec G115 -- The Unix epoch time is highly unlikely to be negative.
-		idGen:                       newIDGenerator(uint64(time.Now().Unix()), c.Logger),
-		bufPool:                     syncutil.NewSlicePool[byte](rulelist.DefaultRuleBufSize),
-		safeSearch:                  c.SafeSearch,
-		safeBrowsingChecker:         c.SafeBrowsingChecker,
-		parentalControlChecker:      c.ParentalControlChecker,
-		applyClientFiltering:        c.ApplyClientFiltering,
-		refreshLock:                 &sync.Mutex{},
-		confMu:                      &sync.RWMutex{},
-		ClientsRulesStorage:         make(map[string]*filterlist.RuleStorage),
-		ClientsFilteringEngine:      make(map[string]*urlfilter.DNSEngine),
-		ClientsRulesStorageAllow:    make(map[string]*filterlist.RuleStorage),
-		ClientsFilteringEngineAllow: make(map[string]*urlfilter.DNSEngine),
-		ClientsGlobalCustomRules:    map[string]bool{},
+		idGen:                    newIDGenerator(uint64(time.Now().Unix()), c.Logger),
+		bufPool:                  syncutil.NewSlicePool[byte](rulelist.DefaultRuleBufSize),
+		safeSearch:               c.SafeSearch,
+		safeBrowsingChecker:      c.SafeBrowsingChecker,
+		parentalControlChecker:   c.ParentalControlChecker,
+		applyClientFiltering:     c.ApplyClientFiltering,
+		refreshLock:              &sync.Mutex{},
+		confMu:                   &sync.RWMutex{},
+		clientEngines:            make(map[string]*sharedClientEngine),
+		sharedClientEngines:      make(map[string]*sharedClientEngine),
+		ClientsGlobalCustomRules: map[string]bool{},
 	}
 
 	err = d.validateSafeFSPatterns(c.SafeFSPatterns)

@@ -2,6 +2,8 @@ package filtering
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -9,9 +11,11 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghos"
@@ -289,9 +293,9 @@ func (d *DNSFilter) filterAdd(flt FilterYAML) (err error) {
 	return nil
 }
 
-// LoadFilters Load filters from the disk
-// And if any filter has zero ID, assign a new one
-func (d *DNSFilter) LoadFilters(ctx context.Context, array []FilterYAML) {
+// ensureFilterIDs assigns new IDs to filters that don't have one.  It doesn't
+// read the filter files, unlike [DNSFilter.LoadFilters].
+func (d *DNSFilter) ensureFilterIDs(ctx context.Context, array []FilterYAML) {
 	for i := range array {
 		filter := &array[i] // otherwise we're operating on a copy
 		if filter.ID == 0 {
@@ -300,7 +304,16 @@ func (d *DNSFilter) LoadFilters(ctx context.Context, array []FilterYAML) {
 
 			filter.ID = newID
 		}
+	}
+}
 
+// LoadFilters Load filters from the disk
+// And if any filter has zero ID, assign a new one
+func (d *DNSFilter) LoadFilters(ctx context.Context, array []FilterYAML) {
+	d.ensureFilterIDs(ctx, array)
+
+	for i := range array {
+		filter := &array[i] // otherwise we're operating on a copy
 		if !filter.Enabled {
 			// No need to load a filter that is not enabled
 			continue
@@ -353,36 +366,158 @@ func (d *DNSFilter) loadRuleStorage(ctx context.Context, blockFilters, allowFilt
 	return rulesStorage, rulesStorageAllow, errBlock != nil || errAllow != nil
 }
 
-func (d *DNSFilter) InitForClient(clientName string, whiteListFilters, filters []FilterYAML, userRules []string) {
-	d.clientEngineLock.Lock()
-	defer d.clientEngineLock.Unlock()
-	_, ok := d.ClientsFilteringEngine[clientName]
-	if ok {
-		d.logger.InfoContext(context.TODO(), "filtering: client filtering of client already initiated", "client", clientName)
+// clientFilteringEngineArtifacts contains the compiled filtering artifacts for a
+// single client.  It is built without holding [DNSFilter.clientEngineLock] and
+// then installed under that lock.
+type clientFilteringEngineArtifacts struct {
+	rulesStorage          *filterlist.RuleStorage
+	filteringEngine       *urlfilter.DNSEngine
+	rulesStorageAllow     *filterlist.RuleStorage
+	filteringEngineAllow  *urlfilter.DNSEngine
+	usesGlobalCustomRules bool
+	key                   string
+}
+
+// close releases resources held by artifacts that were not installed.
+func (a *clientFilteringEngineArtifacts) close(ctx context.Context, l *slog.Logger) {
+	if a == nil {
 		return
 	}
-	ctx := context.TODO()
-	d.logger.InfoContext(ctx, "filtering: start init client filtering for client", "client", clientName)
-	d.LoadFilters(ctx, whiteListFilters)
-	d.LoadFilters(ctx, filters)
-	allowFilters := []Filter{}
+
+	if a.rulesStorage != nil {
+		if err := a.rulesStorage.Close(); err != nil {
+			l.ErrorContext(ctx, "filtering: closing client rules storage", slogutil.KeyError, err)
+		}
+	}
+
+	if a.rulesStorageAllow != nil {
+		if err := a.rulesStorageAllow.Close(); err != nil {
+			l.ErrorContext(ctx, "filtering: closing client allow rules storage", slogutil.KeyError, err)
+		}
+	}
+}
+
+// sharedClientEngine contains compiled filtering artifacts shared by clients
+// with identical effective filter configuration.
+type sharedClientEngine struct {
+	artifacts *clientFilteringEngineArtifacts
+	key       string
+	refCount  int
+}
+
+func writeFingerprintInt(w io.Writer, v int) {
+	_, _ = io.WriteString(w, strconv.Itoa(v))
+	_, _ = w.Write([]byte{0})
+}
+
+func writeFingerprintUint32(w io.Writer, v uint32) {
+	_, _ = io.WriteString(w, strconv.FormatUint(uint64(v), 10))
+	_, _ = w.Write([]byte{0})
+}
+
+func writeFingerprintString(w io.Writer, v string) {
+	writeFingerprintInt(w, len(v))
+	_, _ = io.WriteString(w, v)
+}
+
+func writeFingerprintFilter(w io.Writer, f *FilterYAML) {
+	writeFingerprintInt(w, int(f.ID))
+	writeFingerprintUint32(w, f.checksum)
+	writeFingerprintInt(w, f.RulesCount)
+	_, _ = io.WriteString(w, f.LastUpdated.UTC().Format(time.RFC3339Nano))
+	_, _ = w.Write([]byte{0})
+}
+
+func writeFingerprintFilterList(w io.Writer, filters []FilterYAML) {
+	enabled := 0
+	for i := range filters {
+		if filters[i].Enabled {
+			enabled++
+		}
+	}
+
+	writeFingerprintInt(w, enabled)
+	for i := range filters {
+		f := &filters[i]
+		if f.Enabled {
+			writeFingerprintFilter(w, f)
+		}
+	}
+}
+
+// clientEngineFingerprint returns a stable fingerprint for an effective client
+// filter configuration.  The fingerprint is used to deduplicate compiled
+// engines.
+func clientEngineFingerprint(
+	allowFilters []FilterYAML,
+	blockFilters []FilterYAML,
+	customRules []string,
+	usesGlobalCustomRules bool,
+) (key string) {
+	h := sha256.New()
+
+	if usesGlobalCustomRules {
+		_, _ = h.Write([]byte{1})
+	} else {
+		_, _ = h.Write([]byte{0})
+	}
+
+	writeFingerprintInt(h, len(customRules))
+	for _, r := range customRules {
+		writeFingerprintString(h, r)
+	}
+
+	writeFingerprintFilterList(h, allowFilters)
+	writeFingerprintFilterList(h, blockFilters)
+
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// buildClientFilteringEngine builds filtering engines for clientName without
+// taking [DNSFilter.clientEngineLock].  The caller must ensure that
+// whiteListFilters and filters are not modified concurrently.
+func (d *DNSFilter) buildClientFilteringEngine(
+	ctx context.Context,
+	clientName string,
+	whiteListFilters []FilterYAML,
+	filters []FilterYAML,
+	userRules []string,
+) (a *clientFilteringEngineArtifacts, err error) {
+	start := time.Now()
+	defer func() {
+		d.logger.InfoContext(
+			ctx,
+			"filtering: built client filtering engine",
+			"client", clientName,
+			"elapsed", time.Since(start),
+			slogutil.KeyError, err,
+		)
+	}()
+
+	// The rule storage reads filter files itself, so the metadata of the filters
+	// (name, rules count, checksum, last update) is not needed here.  It is
+	// loaded lazily for the UI by [DNSFilter.LoadFilters], which keeps startup
+	// from parsing every client filter file twice.
+	d.ensureFilterIDs(ctx, whiteListFilters)
+	d.ensureFilterIDs(ctx, filters)
+
+	allowFilters := make([]Filter, 0, len(whiteListFilters))
 	for _, whitelistFilter := range whiteListFilters {
 		if !whitelistFilter.Enabled {
 			continue
 		}
+
 		whitelistFilter.Filter.FilePath = whitelistFilter.Path(d.conf.DataDir)
 		allowFilters = append(allowFilters, whitelistFilter.Filter)
 	}
 
-	var customRules []string
-	if customRules = userRules; len(userRules) == 0 {
+	customRules := userRules
+	usesGlobalCustomRules := len(userRules) == 0
+	if usesGlobalCustomRules {
 		customRules = d.conf.UserRules
-		d.ClientsGlobalCustomRules[clientName] = true
-	} else {
-		delete(d.ClientsGlobalCustomRules, clientName)
 	}
 
-	blockFilters := []Filter{}
+	blockFilters := make([]Filter, 0, 1+len(filters))
 	blockFilters = append(blockFilters, Filter{
 		ID:   rulelist.IDCustom,
 		Data: []byte(strings.Join(customRules, "\n")),
@@ -391,23 +526,220 @@ func (d *DNSFilter) InitForClient(clientName string, whiteListFilters, filters [
 		if !filter.Enabled {
 			continue
 		}
+
 		filter.Filter.FilePath = filter.Path(d.conf.DataDir)
 		blockFilters = append(blockFilters, filter.Filter)
 	}
 
 	rulesStorage, rulesStorageAllow, hasRuleError := d.loadRuleStorage(ctx, blockFilters, allowFilters)
 	if hasRuleError {
+		return nil, errors.Error("loading rule storage")
+	}
+
+	return &clientFilteringEngineArtifacts{
+		rulesStorage:          rulesStorage,
+		filteringEngine:       urlfilter.NewDNSEngine(rulesStorage),
+		rulesStorageAllow:     rulesStorageAllow,
+		filteringEngineAllow:  urlfilter.NewDNSEngine(rulesStorageAllow),
+		usesGlobalCustomRules: usesGlobalCustomRules,
+	}, nil
+}
+
+// installClientFilteringEngine installs prebuilt client filtering artifacts.
+// It returns false if an engine for clientName already exists.
+func (d *DNSFilter) installClientFilteringEngine(
+	clientName string,
+	a *clientFilteringEngineArtifacts,
+) (installed bool) {
+	d.clientEngineLock.Lock()
+	defer d.clientEngineLock.Unlock()
+
+	if _, ok := d.clientEngines[clientName]; ok {
+		return false
+	}
+
+	shared, ok := d.sharedClientEngines[a.key]
+	if ok {
+		shared.refCount++
+	} else {
+		shared = &sharedClientEngine{
+			artifacts: a,
+			key:       a.key,
+			refCount:  1,
+		}
+		d.sharedClientEngines[a.key] = shared
+	}
+
+	d.clientEngines[clientName] = shared
+	if a.usesGlobalCustomRules {
+		d.ClientsGlobalCustomRules[clientName] = true
+	} else {
+		delete(d.ClientsGlobalCustomRules, clientName)
+	}
+
+	return !ok
+}
+
+// attachClientToSharedEngine attaches clientName to an existing shared engine
+// with the given fingerprint.  It reports whether such an engine existed.
+func (d *DNSFilter) attachClientToSharedEngine(
+	clientName string,
+	key string,
+	usesGlobalCustomRules bool,
+) (attached bool) {
+	d.clientEngineLock.Lock()
+	defer d.clientEngineLock.Unlock()
+
+	if _, ok := d.clientEngines[clientName]; ok {
+		return true
+	}
+
+	shared, ok := d.sharedClientEngines[key]
+	if !ok {
+		return false
+	}
+
+	shared.refCount++
+	d.clientEngines[clientName] = shared
+	if usesGlobalCustomRules {
+		d.ClientsGlobalCustomRules[clientName] = true
+	} else {
+		delete(d.ClientsGlobalCustomRules, clientName)
+	}
+
+	return true
+}
+
+// InitForClient builds and installs filtering engines for clientName.  It is
+// safe for concurrent use.
+func (d *DNSFilter) InitForClient(clientName string, whiteListFilters, filters []FilterYAML, userRules []string) {
+	d.buildAndInstallClientFilteringEngine(context.TODO(), ClientFilteringConfig{
+		Name:             clientName,
+		WhitelistFilters: whiteListFilters,
+		Filters:          filters,
+		UserRules:        userRules,
+	})
+}
+
+// ClientFilteringConfig contains the data needed to initialize a client's
+// filtering engines.
+type ClientFilteringConfig struct {
+	Name             string
+	WhitelistFilters []FilterYAML
+	Filters          []FilterYAML
+	UserRules        []string
+}
+
+func (d *DNSFilter) buildAndInstallClientFilteringEngine(
+	ctx context.Context,
+	cfg ClientFilteringConfig,
+) {
+	if d.HasClientFilteringEngine(cfg.Name) {
 		return
 	}
 
-	filteringEngine := urlfilter.NewDNSEngine(rulesStorage)
-	filteringEngineAllow := urlfilter.NewDNSEngine(rulesStorageAllow)
-	d.ClientsRulesStorage[clientName] = rulesStorage
-	d.ClientsFilteringEngine[clientName] = filteringEngine
-	d.ClientsRulesStorageAllow[clientName] = rulesStorageAllow
-	d.ClientsFilteringEngineAllow[clientName] = filteringEngineAllow
+	_, _, _ = d.clientEngineInitGroup.Do(cfg.Name, func() (any, error) {
+		d.initClientFilteringEngineOnce(ctx, cfg)
 
-	d.logger.InfoContext(ctx, "filtering: finish init client filtering for client", "client", clientName)
+		return nil, nil
+	})
+}
+
+func (d *DNSFilter) initClientFilteringEngineOnce(
+	ctx context.Context,
+	cfg ClientFilteringConfig,
+) {
+	if d.HasClientFilteringEngine(cfg.Name) {
+		return
+	}
+
+	d.ensureFilterIDs(ctx, cfg.WhitelistFilters)
+	d.ensureFilterIDs(ctx, cfg.Filters)
+
+	usesGlobalCustomRules := len(cfg.UserRules) == 0
+	customRules := cfg.UserRules
+	if usesGlobalCustomRules {
+		customRules = d.conf.UserRules
+	}
+
+	key := clientEngineFingerprint(
+		cfg.WhitelistFilters,
+		cfg.Filters,
+		customRules,
+		usesGlobalCustomRules,
+	)
+
+	if d.attachClientToSharedEngine(cfg.Name, key, usesGlobalCustomRules) {
+		return
+	}
+
+	a, err := d.buildClientFilteringEngine(
+		ctx,
+		cfg.Name,
+		cfg.WhitelistFilters,
+		cfg.Filters,
+		cfg.UserRules,
+	)
+	if err != nil {
+		d.logger.ErrorContext(
+			ctx,
+			"filtering: init client filtering failed",
+			"client", cfg.Name,
+			slogutil.KeyError, err,
+		)
+
+		return
+	}
+
+	a.key = key
+	if !d.installClientFilteringEngine(cfg.Name, a) {
+		a.close(ctx, d.logger)
+	}
+}
+
+// InitForClients builds and installs filtering engines for clients.  Builds run
+// concurrently with bounded parallelism, while installation is serialized under
+// the client engine lock.
+func (d *DNSFilter) InitForClients(ctx context.Context, clients []ClientFilteringConfig) {
+	if len(clients) == 0 {
+		return
+	}
+
+	start := time.Now()
+	limit := max(1, min(runtime.GOMAXPROCS(0), len(clients)))
+
+	d.logger.InfoContext(
+		ctx,
+		"filtering: initializing client filtering engines",
+		"count", len(clients),
+		"workers", limit,
+	)
+
+	sem := make(chan struct{}, limit)
+	var wg sync.WaitGroup
+
+	for _, c := range clients {
+		c := c
+		wg.Add(1)
+		sem <- struct{}{}
+
+		go func(cfg ClientFilteringConfig) {
+			defer wg.Done()
+			defer func() { <-sem }()
+
+			d.buildAndInstallClientFilteringEngine(ctx, cfg)
+		}(c)
+	}
+
+	wg.Wait()
+
+	d.logger.InfoContext(
+		ctx,
+		"filtering: finished initializing client filtering engines",
+		"count", len(clients),
+		"workers", limit,
+		"elapsed", time.Since(start),
+	)
 }
 
 func deduplicateFilters(filters []FilterYAML) (deduplicated []FilterYAML) {

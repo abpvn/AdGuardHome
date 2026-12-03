@@ -109,11 +109,6 @@ func initDNS(
 		return err
 	}
 
-	// Build the client engines before the DNS server starts, so that the first
-	// query for a client doesn't have to read filter files or take the engine
-	// write lock.
-	globalContext.clients.initAllClientDNSFtl()
-
 	// Download GeoIP database if needed
 	err = downloadGeoIPDatabase(ctx, baseLogger)
 	if err != nil {
@@ -534,6 +529,11 @@ func startDNSServer(ctx context.Context) (err error) {
 	if err != nil {
 		return fmt.Errorf("starting dns server: %w", err)
 	}
+
+	// Warm up client filtering engines in background to reduce first-query
+	// latency without blocking startup.  On-demand builds in the DNS query path
+	// remain the correctness fallback.
+	go globalContext.clients.initAllClientDNSFtl(ctx)
 
 	globalContext.filters.Start()
 	globalContext.stats.Start()

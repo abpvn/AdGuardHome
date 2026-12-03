@@ -797,10 +797,13 @@ func (clients *clientsContainer) ensureClientDNSFtl(c *client.Persistent) {
 	globalContext.filters.InitForClient(c.Name, c.WhitelistFilters, c.Filters, c.UserRules)
 }
 
-// initAllClientDNSFtl builds the filtering engines of all persistent clients
-// that use their own filters.  It must be called after the filtering module is
-// created and before the DNS server starts serving queries.
-func (clients *clientsContainer) initAllClientDNSFtl() {
+// initAllClientDNSFtl builds the filtering engines of persistent clients that
+// use their own filters and have recent DNS activity.  It must be called after
+// the filtering module is created and after the DNS server starts serving
+// queries.  Inactive clients are skipped to avoid wasting startup CPU and
+// memory; on-demand builds in the DNS query path remain the correctness
+// fallback.
+func (clients *clientsContainer) initAllClientDNSFtl(ctx context.Context) {
 	if globalContext.filters == nil || clients.storage == nil {
 		return
 	}
@@ -814,9 +817,132 @@ func (clients *clientsContainer) initAllClientDNSFtl() {
 		return true
 	})
 
+	candidates := make([]*client.Persistent, 0, len(cs))
 	for _, c := range cs {
-		clients.ensureClientDNSFtl(c)
+		if c.UseGlobalFilters {
+			continue
+		}
+
+		candidates = append(candidates, c)
 	}
+
+	if len(candidates) == 0 {
+		return
+	}
+
+	active, err := clients.recentlyActiveClients(candidates)
+	if err != nil {
+		log.Info("filtering: warming all client filtering engines: %s", err)
+	} else {
+		log.Info(
+			"filtering: warming recently active client filtering engines: active=%d inactive=%d",
+			len(active),
+			len(candidates)-len(active),
+		)
+		candidates = active
+	}
+
+	slices.SortStableFunc(candidates, func(a, b *client.Persistent) int {
+		return cmp.Compare(clientFilterWarmupCost(a), clientFilterWarmupCost(b))
+	})
+
+	cfgs := make([]filtering.ClientFilteringConfig, 0, len(candidates))
+	for _, c := range candidates {
+		cfgs = append(cfgs, filtering.ClientFilteringConfig{
+			Name:             c.Name,
+			WhitelistFilters: c.WhitelistFilters,
+			Filters:          c.Filters,
+			UserRules:        c.UserRules,
+		})
+	}
+
+	globalContext.filters.InitForClients(ctx, cfgs)
+}
+
+// clientFilterWarmupCost returns a rough build-cost estimate for sorting client
+// warmup.  Lighter clients should warm first to reduce time-to-ready when
+// warmup workers are constrained.
+func clientFilterWarmupCost(c *client.Persistent) (cost int) {
+	return len(c.Filters) + len(c.WhitelistFilters) + len(c.UserRules)
+}
+
+// recentlyActiveClients returns clients from candidates that have recent DNS
+// activity according to statistics.  It returns an error when statistics are
+// unavailable, in which case callers should fall back to warming all
+// candidates.
+func (clients *clientsContainer) recentlyActiveClients(
+	candidates []*client.Persistent,
+) (active []*client.Persistent, err error) {
+	if globalContext.stats == nil {
+		return nil, fmt.Errorf("statistics are unavailable")
+	}
+
+	ids := make([]string, 0, len(candidates)*2)
+	for _, c := range candidates {
+		ids = append(ids, clientStatsIDs(c)...)
+	}
+
+	hits, err := globalContext.stats.GetStatsByIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+
+	active = make([]*client.Persistent, 0, len(candidates))
+	for _, c := range candidates {
+		if clientHasRecentActivity(c, hits) {
+			active = append(active, c)
+		}
+	}
+
+	return active, nil
+}
+
+// clientStatsIDs returns identifiers that can appear in statistics for c.
+func clientStatsIDs(c *client.Persistent) (ids []string) {
+	ids = make([]string, 0, 1+len(c.ClientIDs)+len(c.IPs)+len(c.Subnets))
+	ids = append(ids, c.Name)
+
+	for _, id := range c.ClientIDs {
+		ids = append(ids, string(id))
+	}
+
+	for _, ip := range c.IPs {
+		ids = append(ids, ip.String())
+	}
+
+	for _, subnet := range c.Subnets {
+		ids = append(ids, subnet.String())
+	}
+
+	return ids
+}
+
+// clientHasRecentActivity reports whether any identifier of c has recent
+// activity in hits.
+func clientHasRecentActivity(c *client.Persistent, hits map[string]uint64) (ok bool) {
+	if hits[c.Name] > 0 {
+		return true
+	}
+
+	for _, id := range c.ClientIDs {
+		if hits[string(id)] > 0 {
+			return true
+		}
+	}
+
+	for _, ip := range c.IPs {
+		if hits[ip.String()] > 0 {
+			return true
+		}
+	}
+
+	for _, subnet := range c.Subnets {
+		if hits[subnet.String()] > 0 {
+			return true
+		}
+	}
+
+	return false
 }
 
 // updateClientDNSFtl Update DNSFilter for client

@@ -1139,15 +1139,13 @@ func (d *DNSFilter) matchHost(
 	if setts.ClientName != "" && !setts.UseGlobalFilters && !d.HasClientFilteringEngine(setts.ClientName) {
 		// Engines are normally warmed up in background.  This on-demand fallback
 		// keeps filtering correctness for first queries or after invalidation.
-		// Singleflight prevents duplicate concurrent builds for the same client.
-		_, _, _ = d.clientEngineInitGroup.Do(setts.ClientName, func() (any, error) {
-			if d.HasClientFilteringEngine(setts.ClientName) {
-				return nil, nil
-			}
-
-			d.InitForClient(setts.ClientName, setts.ClientWhiteListFilters, setts.ClientFilters, setts.UserRules)
-
-			return nil, nil
+		// buildAndInstallClientFilteringEngine deduplicates concurrent builds for
+		// the same client.
+		d.buildAndInstallClientFilteringEngine(context.TODO(), ClientFilteringConfig{
+			Name:             setts.ClientName,
+			WhitelistFilters: setts.ClientWhiteListFilters,
+			Filters:          setts.ClientFilters,
+			UserRules:        setts.UserRules,
 		})
 	}
 	return d.processMatchHost(host, rrtype, setts)

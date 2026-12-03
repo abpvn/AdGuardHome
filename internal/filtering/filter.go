@@ -495,46 +495,12 @@ func (d *DNSFilter) installClientFilteringEngine(
 // InitForClient builds and installs filtering engines for clientName.  It is
 // safe for concurrent use.
 func (d *DNSFilter) InitForClient(clientName string, whiteListFilters, filters []FilterYAML, userRules []string) {
-	ctx := context.TODO()
-
-	d.clientEngineLock.RLock()
-	_, ok := d.ClientsFilteringEngine[clientName]
-	d.clientEngineLock.RUnlock()
-	if ok {
-		d.logger.InfoContext(ctx, "filtering: client filtering of client already initiated", "client", clientName)
-
-		return
-	}
-
-	d.logger.InfoContext(ctx, "filtering: start init client filtering for client", "client", clientName)
-	start := time.Now()
-
-	a, err := d.buildClientFilteringEngine(ctx, clientName, whiteListFilters, filters, userRules)
-	if err != nil {
-		d.logger.ErrorContext(
-			ctx,
-			"filtering: init client filtering failed",
-			"client", clientName,
-			"elapsed", time.Since(start),
-			slogutil.KeyError, err,
-		)
-
-		return
-	}
-
-	if !d.installClientFilteringEngine(clientName, a) {
-		a.close(ctx, d.logger)
-		d.logger.InfoContext(ctx, "filtering: client filtering of client already initiated", "client", clientName)
-
-		return
-	}
-
-	d.logger.InfoContext(
-		ctx,
-		"filtering: finish init client filtering for client",
-		"client", clientName,
-		"elapsed", time.Since(start),
-	)
+	d.buildAndInstallClientFilteringEngine(context.TODO(), ClientFilteringConfig{
+		Name:             clientName,
+		WhitelistFilters: whiteListFilters,
+		Filters:          filters,
+		UserRules:        userRules,
+	})
 }
 
 // ClientFilteringConfig contains the data needed to initialize a client's
@@ -554,21 +520,35 @@ func (d *DNSFilter) buildAndInstallClientFilteringEngine(
 		return
 	}
 
-	a, err := d.buildClientFilteringEngine(ctx, cfg.Name, cfg.WhitelistFilters, cfg.Filters, cfg.UserRules)
-	if err != nil {
-		d.logger.ErrorContext(
+	_, _, _ = d.clientEngineInitGroup.Do(cfg.Name, func() (any, error) {
+		if d.HasClientFilteringEngine(cfg.Name) {
+			return nil, nil
+		}
+
+		a, err := d.buildClientFilteringEngine(
 			ctx,
-			"filtering: init client filtering failed",
-			"client", cfg.Name,
-			slogutil.KeyError, err,
+			cfg.Name,
+			cfg.WhitelistFilters,
+			cfg.Filters,
+			cfg.UserRules,
 		)
+		if err != nil {
+			d.logger.ErrorContext(
+				ctx,
+				"filtering: init client filtering failed",
+				"client", cfg.Name,
+				slogutil.KeyError, err,
+			)
 
-		return
-	}
+			return nil, nil
+		}
 
-	if !d.installClientFilteringEngine(cfg.Name, a) {
-		a.close(ctx, d.logger)
-	}
+		if !d.installClientFilteringEngine(cfg.Name, a) {
+			a.close(ctx, d.logger)
+		}
+
+		return nil, nil
+	})
 }
 
 // InitForClients builds and installs filtering engines for clients.  Builds run

@@ -82,3 +82,57 @@ func TestInitForClient_NoMetadataParse(t *testing.T) {
 	assert.True(t, filters[0].LastUpdated.IsZero(), "metadata must be loaded lazily")
 	assert.Empty(t, filters[0].Name, "metadata must be loaded lazily")
 }
+
+func TestInitForClient_DedupesSharedEngines(t *testing.T) {
+	d := newDNSFilter(t)
+
+	filters := []FilterYAML{{
+		Enabled: true,
+		Filter:  Filter{ID: 2, Data: []byte("||shared.example^")},
+	}}
+	userRules := []string{"||user.example^"}
+
+	d.InitForClient("alice", nil, filters, userRules)
+	d.InitForClient("bob", nil, filters, userRules)
+
+	d.clientEngineLock.RLock()
+	alice := d.clientEngines["alice"]
+	bob := d.clientEngines["bob"]
+	sharedCount := len(d.sharedClientEngines)
+	d.clientEngineLock.RUnlock()
+
+	require.NotNil(t, alice)
+	require.Same(t, alice, bob)
+	assert.Equal(t, 2, alice.refCount)
+	assert.Equal(t, 1, sharedCount)
+
+	res, err := d.CheckHostRules("shared.example", dns.TypeA, regressionClientSettings("bob", false))
+	require.NoError(t, err)
+	assert.Equal(t, FilteredBlockList, res.Reason)
+
+	d.DeleteClientFtlEngine("alice")
+
+	d.clientEngineLock.RLock()
+	_, aliceOK := d.clientEngines["alice"]
+	bobAfter := d.clientEngines["bob"]
+	d.clientEngineLock.RUnlock()
+
+	assert.False(t, aliceOK)
+	require.NotNil(t, bobAfter)
+	assert.Equal(t, 1, bobAfter.refCount)
+
+	res, err = d.CheckHostRules("shared.example", dns.TypeA, regressionClientSettings("bob", false))
+	require.NoError(t, err)
+	assert.Equal(t, FilteredBlockList, res.Reason)
+
+	d.InitForClient("carol", nil, filters, []string{"||different.example^"})
+
+	d.clientEngineLock.RLock()
+	carol := d.clientEngines["carol"]
+	sharedCount = len(d.sharedClientEngines)
+	d.clientEngineLock.RUnlock()
+
+	require.NotNil(t, carol)
+	assert.NotSame(t, bobAfter, carol)
+	assert.Equal(t, 2, sharedCount)
+}

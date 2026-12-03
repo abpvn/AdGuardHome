@@ -2,6 +2,8 @@ package filtering
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -373,6 +375,7 @@ type clientFilteringEngineArtifacts struct {
 	rulesStorageAllow     *filterlist.RuleStorage
 	filteringEngineAllow  *urlfilter.DNSEngine
 	usesGlobalCustomRules bool
+	key                   string
 }
 
 // close releases resources held by artifacts that were not installed.
@@ -392,6 +395,82 @@ func (a *clientFilteringEngineArtifacts) close(ctx context.Context, l *slog.Logg
 			l.ErrorContext(ctx, "filtering: closing client allow rules storage", slogutil.KeyError, err)
 		}
 	}
+}
+
+// sharedClientEngine contains compiled filtering artifacts shared by clients
+// with identical effective filter configuration.
+type sharedClientEngine struct {
+	artifacts *clientFilteringEngineArtifacts
+	key       string
+	refCount  int
+}
+
+func writeFingerprintInt(w io.Writer, v int) {
+	_, _ = io.WriteString(w, strconv.Itoa(v))
+	_, _ = w.Write([]byte{0})
+}
+
+func writeFingerprintUint32(w io.Writer, v uint32) {
+	_, _ = io.WriteString(w, strconv.FormatUint(uint64(v), 10))
+	_, _ = w.Write([]byte{0})
+}
+
+func writeFingerprintString(w io.Writer, v string) {
+	writeFingerprintInt(w, len(v))
+	_, _ = io.WriteString(w, v)
+}
+
+func writeFingerprintFilter(w io.Writer, f *FilterYAML) {
+	writeFingerprintInt(w, int(f.ID))
+	writeFingerprintUint32(w, f.checksum)
+	writeFingerprintInt(w, f.RulesCount)
+	_, _ = io.WriteString(w, f.LastUpdated.UTC().Format(time.RFC3339Nano))
+	_, _ = w.Write([]byte{0})
+}
+
+func writeFingerprintFilterList(w io.Writer, filters []FilterYAML) {
+	enabled := 0
+	for i := range filters {
+		if filters[i].Enabled {
+			enabled++
+		}
+	}
+
+	writeFingerprintInt(w, enabled)
+	for i := range filters {
+		f := &filters[i]
+		if f.Enabled {
+			writeFingerprintFilter(w, f)
+		}
+	}
+}
+
+// clientEngineFingerprint returns a stable fingerprint for an effective client
+// filter configuration.  The fingerprint is used to deduplicate compiled
+// engines.
+func clientEngineFingerprint(
+	allowFilters []FilterYAML,
+	blockFilters []FilterYAML,
+	customRules []string,
+	usesGlobalCustomRules bool,
+) (key string) {
+	h := sha256.New()
+
+	if usesGlobalCustomRules {
+		_, _ = h.Write([]byte{1})
+	} else {
+		_, _ = h.Write([]byte{0})
+	}
+
+	writeFingerprintInt(h, len(customRules))
+	for _, r := range customRules {
+		writeFingerprintString(h, r)
+	}
+
+	writeFingerprintFilterList(h, allowFilters)
+	writeFingerprintFilterList(h, blockFilters)
+
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // buildClientFilteringEngine builds filtering engines for clientName without
@@ -475,15 +554,54 @@ func (d *DNSFilter) installClientFilteringEngine(
 	d.clientEngineLock.Lock()
 	defer d.clientEngineLock.Unlock()
 
-	if _, ok := d.ClientsFilteringEngine[clientName]; ok {
+	if _, ok := d.clientEngines[clientName]; ok {
 		return false
 	}
 
-	d.ClientsRulesStorage[clientName] = a.rulesStorage
-	d.ClientsFilteringEngine[clientName] = a.filteringEngine
-	d.ClientsRulesStorageAllow[clientName] = a.rulesStorageAllow
-	d.ClientsFilteringEngineAllow[clientName] = a.filteringEngineAllow
+	shared, ok := d.sharedClientEngines[a.key]
+	if ok {
+		shared.refCount++
+	} else {
+		shared = &sharedClientEngine{
+			artifacts: a,
+			key:       a.key,
+			refCount:  1,
+		}
+		d.sharedClientEngines[a.key] = shared
+	}
+
+	d.clientEngines[clientName] = shared
 	if a.usesGlobalCustomRules {
+		d.ClientsGlobalCustomRules[clientName] = true
+	} else {
+		delete(d.ClientsGlobalCustomRules, clientName)
+	}
+
+	return !ok
+}
+
+// attachClientToSharedEngine attaches clientName to an existing shared engine
+// with the given fingerprint.  It reports whether such an engine existed.
+func (d *DNSFilter) attachClientToSharedEngine(
+	clientName string,
+	key string,
+	usesGlobalCustomRules bool,
+) (attached bool) {
+	d.clientEngineLock.Lock()
+	defer d.clientEngineLock.Unlock()
+
+	if _, ok := d.clientEngines[clientName]; ok {
+		return true
+	}
+
+	shared, ok := d.sharedClientEngines[key]
+	if !ok {
+		return false
+	}
+
+	shared.refCount++
+	d.clientEngines[clientName] = shared
+	if usesGlobalCustomRules {
 		d.ClientsGlobalCustomRules[clientName] = true
 	} else {
 		delete(d.ClientsGlobalCustomRules, clientName)
@@ -521,34 +639,62 @@ func (d *DNSFilter) buildAndInstallClientFilteringEngine(
 	}
 
 	_, _, _ = d.clientEngineInitGroup.Do(cfg.Name, func() (any, error) {
-		if d.HasClientFilteringEngine(cfg.Name) {
-			return nil, nil
-		}
-
-		a, err := d.buildClientFilteringEngine(
-			ctx,
-			cfg.Name,
-			cfg.WhitelistFilters,
-			cfg.Filters,
-			cfg.UserRules,
-		)
-		if err != nil {
-			d.logger.ErrorContext(
-				ctx,
-				"filtering: init client filtering failed",
-				"client", cfg.Name,
-				slogutil.KeyError, err,
-			)
-
-			return nil, nil
-		}
-
-		if !d.installClientFilteringEngine(cfg.Name, a) {
-			a.close(ctx, d.logger)
-		}
+		d.initClientFilteringEngineOnce(ctx, cfg)
 
 		return nil, nil
 	})
+}
+
+func (d *DNSFilter) initClientFilteringEngineOnce(
+	ctx context.Context,
+	cfg ClientFilteringConfig,
+) {
+	if d.HasClientFilteringEngine(cfg.Name) {
+		return
+	}
+
+	d.ensureFilterIDs(ctx, cfg.WhitelistFilters)
+	d.ensureFilterIDs(ctx, cfg.Filters)
+
+	usesGlobalCustomRules := len(cfg.UserRules) == 0
+	customRules := cfg.UserRules
+	if usesGlobalCustomRules {
+		customRules = d.conf.UserRules
+	}
+
+	key := clientEngineFingerprint(
+		cfg.WhitelistFilters,
+		cfg.Filters,
+		customRules,
+		usesGlobalCustomRules,
+	)
+
+	if d.attachClientToSharedEngine(cfg.Name, key, usesGlobalCustomRules) {
+		return
+	}
+
+	a, err := d.buildClientFilteringEngine(
+		ctx,
+		cfg.Name,
+		cfg.WhitelistFilters,
+		cfg.Filters,
+		cfg.UserRules,
+	)
+	if err != nil {
+		d.logger.ErrorContext(
+			ctx,
+			"filtering: init client filtering failed",
+			"client", cfg.Name,
+			slogutil.KeyError, err,
+		)
+
+		return
+	}
+
+	a.key = key
+	if !d.installClientFilteringEngine(cfg.Name, a) {
+		a.close(ctx, d.logger)
+	}
 }
 
 // InitForClients builds and installs filtering engines for clients.  Builds run

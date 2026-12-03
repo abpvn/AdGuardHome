@@ -93,6 +93,11 @@ type Interface interface {
 	// clients with the most number of requests.
 	TopClientsIP(limit uint) []netip.Addr
 
+	// GetStatsByIDs returns the total number of DNS queries for each of the
+	// provided client IDs within the configured statistics window.  The
+	// returned map contains an entry for every requested ID.
+	GetStatsByIDs(ids []string) (map[string]uint64, error)
+
 	// WriteDiskConfig puts the Interface's configuration to the dc.  dc must
 	// not be nil.
 	WriteDiskConfig(dc *configmgr.StatsConfig)

@@ -291,9 +291,9 @@ func (d *DNSFilter) filterAdd(flt FilterYAML) (err error) {
 	return nil
 }
 
-// LoadFilters Load filters from the disk
-// And if any filter has zero ID, assign a new one
-func (d *DNSFilter) LoadFilters(ctx context.Context, array []FilterYAML) {
+// ensureFilterIDs assigns new IDs to filters that don't have one.  It doesn't
+// read the filter files, unlike [DNSFilter.LoadFilters].
+func (d *DNSFilter) ensureFilterIDs(ctx context.Context, array []FilterYAML) {
 	for i := range array {
 		filter := &array[i] // otherwise we're operating on a copy
 		if filter.ID == 0 {
@@ -302,7 +302,16 @@ func (d *DNSFilter) LoadFilters(ctx context.Context, array []FilterYAML) {
 
 			filter.ID = newID
 		}
+	}
+}
 
+// LoadFilters Load filters from the disk
+// And if any filter has zero ID, assign a new one
+func (d *DNSFilter) LoadFilters(ctx context.Context, array []FilterYAML) {
+	d.ensureFilterIDs(ctx, array)
+
+	for i := range array {
+		filter := &array[i] // otherwise we're operating on a copy
 		if !filter.Enabled {
 			// No need to load a filter that is not enabled
 			continue
@@ -406,8 +415,12 @@ func (d *DNSFilter) buildClientFilteringEngine(
 		)
 	}()
 
-	d.LoadFilters(ctx, whiteListFilters)
-	d.LoadFilters(ctx, filters)
+	// The rule storage reads filter files itself, so the metadata of the filters
+	// (name, rules count, checksum, last update) is not needed here.  It is
+	// loaded lazily for the UI by [DNSFilter.LoadFilters], which keeps startup
+	// from parsing every client filter file twice.
+	d.ensureFilterIDs(ctx, whiteListFilters)
+	d.ensureFilterIDs(ctx, filters)
 
 	allowFilters := make([]Filter, 0, len(whiteListFilters))
 	for _, whitelistFilter := range whiteListFilters {

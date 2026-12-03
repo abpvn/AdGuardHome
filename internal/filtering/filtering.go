@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghos"
@@ -333,7 +335,8 @@ type DNSFilter struct {
 
 	safeFSPatterns []string
 
-	clientEngineLock sync.RWMutex
+	clientEngineLock      sync.RWMutex
+	clientEngineInitGroup singleflight.Group
 }
 
 // Filter represents a filter list
@@ -1134,10 +1137,18 @@ func (d *DNSFilter) matchHost(
 		return Result{}, nil
 	}
 	if setts.ClientName != "" && !setts.UseGlobalFilters && !d.HasClientFilteringEngine(setts.ClientName) {
-		// Engines are normally built before the server starts serving queries.
-		// This is a fallback for engines invalidated by a filter update, which
-		// deletes them so that they are rebuilt from fresh filter data.
-		d.InitForClient(setts.ClientName, setts.ClientWhiteListFilters, setts.ClientFilters, setts.UserRules)
+		// Engines are normally warmed up in background.  This on-demand fallback
+		// keeps filtering correctness for first queries or after invalidation.
+		// Singleflight prevents duplicate concurrent builds for the same client.
+		_, _, _ = d.clientEngineInitGroup.Do(setts.ClientName, func() (any, error) {
+			if d.HasClientFilteringEngine(setts.ClientName) {
+				return nil, nil
+			}
+
+			d.InitForClient(setts.ClientName, setts.ClientWhiteListFilters, setts.ClientFilters, setts.UserRules)
+
+			return nil, nil
+		})
 	}
 	return d.processMatchHost(host, rrtype, setts)
 }

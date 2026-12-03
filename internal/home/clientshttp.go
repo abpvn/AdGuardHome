@@ -842,6 +842,10 @@ func (clients *clientsContainer) initAllClientDNSFtl(ctx context.Context) {
 		candidates = active
 	}
 
+	slices.SortStableFunc(candidates, func(a, b *client.Persistent) int {
+		return cmp.Compare(clientFilterWarmupCost(a), clientFilterWarmupCost(b))
+	})
+
 	cfgs := make([]filtering.ClientFilteringConfig, 0, len(candidates))
 	for _, c := range candidates {
 		cfgs = append(cfgs, filtering.ClientFilteringConfig{
@@ -853,6 +857,13 @@ func (clients *clientsContainer) initAllClientDNSFtl(ctx context.Context) {
 	}
 
 	globalContext.filters.InitForClients(ctx, cfgs)
+}
+
+// clientFilterWarmupCost returns a rough build-cost estimate for sorting client
+// warmup.  Lighter clients should warm first to reduce time-to-ready when
+// warmup workers are constrained.
+func clientFilterWarmupCost(c *client.Persistent) (cost int) {
+	return len(c.Filters) + len(c.WhitelistFilters) + len(c.UserRules)
 }
 
 // recentlyActiveClients returns clients from candidates that have recent DNS

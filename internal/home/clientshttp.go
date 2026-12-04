@@ -866,6 +866,87 @@ func clientFilterWarmupCost(c *client.Persistent) (cost int) {
 	return len(c.Filters) + len(c.WhitelistFilters) + len(c.UserRules)
 }
 
+// rebuildInvalidatedClientEngines rebuilds invalidated client filtering engines
+// for recently active custom-filter clients.  Inactive clients are skipped and
+// will be rebuilt on demand when they receive DNS traffic.
+func (clients *clientsContainer) rebuildInvalidatedClientEngines(
+	_ context.Context,
+	clientNames []string,
+) {
+	if globalContext.filters == nil || clients.storage == nil || len(clientNames) == 0 {
+		return
+	}
+
+	names := slices.Clone(clientNames)
+	go clients.rebuildInvalidatedClientEnginesAsync(names)
+}
+
+func (clients *clientsContainer) rebuildInvalidatedClientEnginesAsync(clientNames []string) {
+	ctx := context.Background()
+
+	candidates := clients.collectInvalidatedClientCandidates(clientNames)
+	if len(candidates) == 0 {
+		return
+	}
+
+	active, err := clients.recentlyActiveClients(candidates)
+	if err != nil {
+		log.Info("filtering: rebuilding all invalidated client filtering engines: %s", err)
+	} else {
+		log.Info(
+			"filtering: rebuilding recently active invalidated client filtering engines: active=%d inactive=%d",
+			len(active),
+			len(candidates)-len(active),
+		)
+		candidates = active
+	}
+
+	slices.SortStableFunc(candidates, func(a, b *client.Persistent) int {
+		return cmp.Compare(clientFilterWarmupCost(a), clientFilterWarmupCost(b))
+	})
+
+	cfgs := make([]filtering.ClientFilteringConfig, 0, len(candidates))
+	for _, c := range candidates {
+		cfgs = append(cfgs, filtering.ClientFilteringConfig{
+			Name:             c.Name,
+			WhitelistFilters: c.WhitelistFilters,
+			Filters:          c.Filters,
+			UserRules:        c.UserRules,
+		})
+	}
+
+	globalContext.filters.InitForClients(ctx, cfgs)
+}
+
+func (clients *clientsContainer) collectInvalidatedClientCandidates(
+	clientNames []string,
+) (candidates []*client.Persistent) {
+	seen := make(map[string]struct{}, len(clientNames))
+	clients.storage.RangeByName(func(c *client.Persistent) (cont bool) {
+		if !c.UseGlobalFilters {
+			seen[c.Name] = struct{}{}
+		}
+
+		return true
+	})
+
+	candidates = make([]*client.Persistent, 0, len(clientNames))
+	for _, name := range clientNames {
+		if _, ok := seen[name]; !ok {
+			continue
+		}
+
+		c, ok := clients.storage.FindByName(name)
+		if !ok || c.UseGlobalFilters {
+			continue
+		}
+
+		candidates = append(candidates, c)
+	}
+
+	return candidates
+}
+
 // recentlyActiveClients returns clients from candidates that have recent DNS
 // activity according to statistics.  It returns an error when statistics are
 // unavailable, in which case callers should fall back to warming all

@@ -109,6 +109,8 @@ func initDNS(
 		return err
 	}
 
+	config.Filtering.RebuildInvalidatedClients = globalContext.clients.rebuildInvalidatedClientEngines
+
 	// Download GeoIP database if needed
 	err = downloadGeoIPDatabase(ctx, baseLogger)
 	if err != nil {

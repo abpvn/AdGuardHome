@@ -925,24 +925,63 @@ func (d *DNSFilter) refreshClientFilterIntl(client *string, force bool, updNum *
 	}
 }
 
-// cleanClientFilteringEngine clean aftected clientFiltering after client filter updated
+// cleanClientFilteringEngine removes affected client filtering engines after a
+// client filter update and schedules a background rebuild for active clients.
 func (d *DNSFilter) cleanClientFilteringEngine(updatedClientFilters []FilterYAML) {
-	for _, clientFtl := range d.conf.ClientsFilters {
-		for _, updatedFtl := range updatedClientFilters {
-			if clientFtl.ID == updatedFtl.ID {
-				for clientName, clientFltName := range clientFtl.Names {
-					d.logger.InfoContext(
-						context.TODO(),
-						"filtering: clean client filtering engine for client after update filter",
-						"client", clientName,
-						"filter_name", clientFltName,
-						"filter_id", clientFtl.ID,
-					)
-					d.DeleteClientFtlEngine(clientName)
-				}
+	updatedIDs := make(map[rules.ListID]struct{}, len(updatedClientFilters))
+	for i := range updatedClientFilters {
+		updatedIDs[updatedClientFilters[i].ID] = struct{}{}
+	}
+
+	names := d.invalidateClientEnginesByFilterIDs(updatedIDs)
+	if len(names) == 0 {
+		return
+	}
+
+	d.rebuildInvalidatedClientEngines(context.TODO(), names)
+}
+
+func (d *DNSFilter) invalidateClientEnginesByFilterIDs(
+	updatedIDs map[rules.ListID]struct{},
+) (names []string) {
+	affected := make(map[string]struct{})
+	for i := range d.conf.ClientsFilters {
+		clientFtl := &d.conf.ClientsFilters[i]
+		if _, ok := updatedIDs[clientFtl.ID]; !ok {
+			continue
+		}
+
+		for clientName := range clientFtl.Names {
+			if _, ok := affected[clientName]; ok {
+				continue
 			}
+
+			affected[clientName] = struct{}{}
+			d.logger.InfoContext(
+				context.TODO(),
+				"filtering: clean client filtering engine for client after update filter",
+				"client", clientName,
+				"filter_name", clientFtl.Names[clientName],
+				"filter_id", clientFtl.ID,
+			)
+			d.DeleteClientFtlEngine(clientName)
 		}
 	}
+
+	names = make([]string, 0, len(affected))
+	for name := range affected {
+		names = append(names, name)
+	}
+
+	return names
+}
+
+func (d *DNSFilter) rebuildInvalidatedClientEngines(ctx context.Context, clientNames []string) {
+	if d.conf.RebuildInvalidatedClients == nil || len(clientNames) == 0 {
+		return
+	}
+
+	d.conf.RebuildInvalidatedClients(ctx, clientNames)
 }
 
 // refreshFiltersIntl checks filters and updates them if necessary.  If force is

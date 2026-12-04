@@ -358,9 +358,12 @@ func (d *DNSFilter) handleFilteringSetRules(w http.ResponseWriter, r *http.Reque
 	d.conf.UserRules = req.Rules
 	d.conf.ConfModifier.Apply(ctx)
 	d.EnableFilters(true)
-	for _, clientName := range d.ClientsWithGlobalCustomRules() {
+
+	clientNames := d.ClientsWithGlobalCustomRules()
+	for _, clientName := range clientNames {
 		d.DeleteClientFtlEngine(clientName)
 	}
+	d.rebuildInvalidatedClientEngines(ctx, clientNames)
 }
 
 // DeleteClientFtlEngine delete exist client filtering engine to re init in next time

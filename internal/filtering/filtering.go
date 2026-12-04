@@ -114,6 +114,12 @@ type Config struct {
 	// It must not be nil.
 	ApplyClientFiltering func(clientID string, cliAddr netip.Addr, setts *Settings) `yaml:"-"`
 
+	// RebuildInvalidatedClients rebuilds client filtering engines that were
+	// invalidated by filter or rule updates.  It should rebuild only active
+	// clients and may run in background.  If nil, invalidated clients are
+	// rebuilt on demand.
+	RebuildInvalidatedClients func(ctx context.Context, clientNames []string) `yaml:"-"`
+
 	// BlockedServices is the configuration of blocked services.
 	// Per-client settings can override this configuration.
 	BlockedServices *BlockedServices `yaml:"blocked_services"`

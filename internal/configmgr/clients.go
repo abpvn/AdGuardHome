@@ -81,6 +81,9 @@ type Client struct {
 	// FilteringEnabled indicates if filtering is enabled for the client.
 	FilteringEnabled bool `yaml:"filtering_enabled"`
 
+	// ECHDisabled indicates if ECH should be stripped from HTTPS/SVCB answers.
+	ECHDisabled bool `yaml:"ech_disabled"`
+
 	// IgnoreQueryLog indicates if the client's queries are excluded from the
 	// query log.
 	IgnoreQueryLog bool `yaml:"ignore_querylog"`

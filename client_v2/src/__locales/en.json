@@ -988,5 +988,7 @@
   "encryption_unable_read_key": "Unable to read private key file",
   "form_error_equal": "Must not be equal",
   "install_saved": "Saved successfully",
-  "path_to_file_placeholder": "Path to file: local or Internet address"
+  "path_to_file_placeholder": "Path to file: local or Internet address",
+  "dns_disable_ech": "Bypass ECH (Anti-DPI)",
+  "dns_disable_ech_desc": "Removes ECH parameters from HTTPS/SVCB DNS answers. May help when ECH causes DPI interference, but reduces SNI privacy."
 }

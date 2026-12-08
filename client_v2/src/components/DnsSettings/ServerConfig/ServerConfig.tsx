@@ -5,6 +5,7 @@ import {
     dnsConfigState,
     toggleDnssecEnabled,
     toggleDisableIPv6,
+    toggleDisableECH,
     toggleEdnsCsEnabled,
 } from 'panel/stores/dnsConfig';
 import intl from 'panel/common/intl';
@@ -49,6 +50,10 @@ export const ServerConfig = () => {
         () => !dnsConfigState.disable_ipv6,
         processing,
     );
+    const [disableECH, setDisableECH] = useSwitchState(
+        () => dnsConfigState.disable_ech,
+        processing,
+    );
 
     const handleEdnsCsToggle = (checked: boolean) => {
         setEdnsCsEnabled(checked);
@@ -63,6 +68,11 @@ export const ServerConfig = () => {
     const handleIpv6ResolutionToggle = (checked: boolean) => {
         setIpv6Resolution(checked);
         toggleDisableIPv6();
+    };
+
+    const handleDisableECHToggle = (checked: boolean) => {
+        setDisableECH(checked);
+        toggleDisableECH();
     };
 
     return (
@@ -147,6 +157,15 @@ export const ServerConfig = () => {
                 description={intl.getMessage('dns_ipv6_resolution_desc')}
                 checked={ipv6Resolution()}
                 onChange={handleIpv6ResolutionToggle}
+            />
+
+            <SettingRow
+                variant="switch"
+                id="disable_ech"
+                title={intl.getMessage('dns_disable_ech')}
+                description={intl.getMessage('dns_disable_ech_desc')}
+                checked={disableECH()}
+                onChange={handleDisableECHToggle}
             />
 
             <RateLimitDialog

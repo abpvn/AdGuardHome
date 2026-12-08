@@ -563,6 +563,22 @@ func (s *Server) setCustomUpstream(
 	}
 }
 
+// processStripECH removes ECH parameters from HTTPS/SVCB answers when enabled.
+// It runs independently of filtering/protection so it can be used as an
+// anti-DPI workaround (Option A).
+func (s *Server) processStripECH(
+	ctx context.Context,
+	l *slog.Logger,
+	dctx *dnsContext,
+) (rc resultCode) {
+	l.DebugContext(ctx, "started processing ech stripping")
+	defer l.DebugContext(ctx, "finished processing ech stripping")
+
+	s.stripECHFromResponse(dctx)
+
+	return resultCodeSuccess
+}
+
 // Apply filtering logic after we have received response from upstream servers.
 // l and dctx must not be nil.
 func (s *Server) processFilteringAfterResponse(

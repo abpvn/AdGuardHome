@@ -155,6 +155,10 @@ type Config struct {
 	// requests.
 	AAAADisabled bool `yaml:"aaaa_disabled"`
 
+	// ECHDisabled, if true, strip ECH parameters from HTTPS/SVCB answers.
+	// This can help bypass ECH-triggered DPI interference.
+	ECHDisabled bool `yaml:"ech_disabled"`
+
 	// EnableDNSSEC defines whether the proxy should set the AD/DO bits in the
 	// upstream requests.
 	EnableDNSSEC bool `yaml:"enable_dnssec"`

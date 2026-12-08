@@ -79,6 +79,10 @@ type jsonDNSConfig struct {
 	// DisableIPv6 defines if IPv6 addresses should be dropped.
 	DisableIPv6 *bool `json:"disable_ipv6"`
 
+	// DisableECH defines if ECH parameters should be stripped from HTTPS/SVCB
+	// answers.
+	DisableECH *bool `json:"disable_ech"`
+
 	// UpstreamMode defines the way DNS requests are constructed.
 	UpstreamMode *jsonUpstreamMode `json:"upstream_mode"`
 
@@ -160,6 +164,7 @@ func (s *Server) getDNSConfig(ctx context.Context) (c *jsonDNSConfig) {
 
 	enableDNSSEC := s.conf.EnableDNSSEC
 	aaaaDisabled := s.conf.AAAADisabled
+	echDisabled := s.conf.ECHDisabled
 	cacheEnabled := s.conf.CacheEnabled
 	cacheSize := s.conf.CacheSize
 	cacheMinTTL := s.conf.CacheMinTTL
@@ -208,6 +213,7 @@ func (s *Server) getDNSConfig(ctx context.Context) (c *jsonDNSConfig) {
 		EDNSCSUseCustom:          &useCustom,
 		DNSSECEnabled:            &enableDNSSEC,
 		DisableIPv6:              &aaaaDisabled,
+		DisableECH:               &echDisabled,
 		BlockedResponseTTL:       &blockedResponseTTL,
 		CacheEnabled:             &cacheEnabled,
 		CacheSize:                &cacheSize,
@@ -608,6 +614,7 @@ func (s *Server) setConfig(dc *jsonDNSConfig) (shouldRestart bool) {
 
 	setIfNotNil(&s.conf.EnableDNSSEC, dc.DNSSECEnabled)
 	setIfNotNil(&s.conf.AAAADisabled, dc.DisableIPv6)
+	setIfNotNil(&s.conf.ECHDisabled, dc.DisableECH)
 
 	return s.setConfigRestartable(dc)
 }

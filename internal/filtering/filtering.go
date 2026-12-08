@@ -77,6 +77,7 @@ type Settings struct {
 	SafeSearchEnabled   bool
 	SafeBrowsingEnabled bool
 	ParentalEnabled     bool
+	ECHDisabled         bool
 
 	// ClientSafeSearch is a client configured safe search.
 	ClientSafeSearch SafeSearch

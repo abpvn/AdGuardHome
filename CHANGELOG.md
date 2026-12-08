@@ -46,6 +46,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 [#8786]: https://github.com/AdguardTeam/AdGuardHome/issues/8786
 [#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
 
+### Added
+
+- The `disable_ech` DNS setting and per-client override in “Use own settings” (UI: *Bypass ECH (Anti-DPI)*) to remove ECH parameters from HTTPS/SVCB DNS answers as a DNS-side anti-DPI workaround.  This does not perform TLS fragmentation and may reduce SNI privacy; DNSSEC-validating clients may also react differently to modified answers.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

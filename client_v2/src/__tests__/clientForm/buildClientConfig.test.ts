@@ -95,6 +95,7 @@ describe('buildClientConfig', () => {
         expect(Object.keys(config).sort()).toEqual([
             'blocked_services',
             'blocked_services_schedule',
+            'disable_ech',
             'filtering_enabled',
             'filters',
             'ids',

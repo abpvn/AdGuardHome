@@ -19,6 +19,7 @@ type DnsConfigState = {
     upstream_timeout: number;
     edns_cs_enabled: boolean;
     disable_ipv6: boolean;
+    disable_ech: boolean;
     dnssec_enabled: boolean;
     upstream_dns_file: string;
     upstream_dns: string;
@@ -56,6 +57,7 @@ const initialState: DnsConfigState = {
     upstream_timeout: 10,
     edns_cs_enabled: false,
     disable_ipv6: false,
+    disable_ech: false,
     dnssec_enabled: false,
     upstream_dns_file: '',
     upstream_dns: '',
@@ -164,6 +166,13 @@ export const toggleDisableIPv6 = () => {
     const disableIPv6 = state.disable_ipv6;
 
     return saveToggle(() => ({ disable_ipv6: !disableIPv6 }));
+};
+
+/** Toggles `disable_ech`. Used by ServerConfig. */
+export const toggleDisableECH = () => {
+    const disableECH = state.disable_ech;
+
+    return saveToggle(() => ({ disable_ech: !disableECH }));
 };
 
 /** Toggles `cache_enabled`. Used by Cache Section 3 header switch. */

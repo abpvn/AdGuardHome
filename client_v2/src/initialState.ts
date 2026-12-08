@@ -320,6 +320,7 @@ export type ClientFormState = {
     filtering_enabled: boolean;
     safebrowsing_enabled: boolean;
     parental_enabled: boolean;
+    disable_ech: boolean;
     safe_search: {
         enabled: boolean;
         google: boolean;
@@ -365,6 +366,7 @@ export const getInitialClientFormState = (): ClientFormState => ({
     filtering_enabled: false,
     safebrowsing_enabled: false,
     parental_enabled: false,
+    disable_ech: false,
     safe_search: {
         enabled: false,
         google: false,
@@ -512,6 +514,7 @@ export const initialState: RootState = {
         upstream_timeout: 10,
         edns_cs_enabled: false,
         disable_ipv6: false,
+        disable_ech: false,
         dnssec_enabled: false,
         upstream_dns_file: '',
         upstream_dns: '',

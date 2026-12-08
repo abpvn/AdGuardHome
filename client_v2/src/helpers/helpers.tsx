@@ -64,6 +64,7 @@ export type NormalizedQueryLogItem = {
     originalResponse: NormalizedDnsResponse[];
     tracker: TrackerData | null;
     answer_dnssec?: boolean;
+    ech_stripped?: boolean;
     elapsedMs?: string;
     upstream?: string;
     cached?: boolean;
@@ -124,6 +125,7 @@ export const normalizeLogs = (logs: QueryLogItem[]): NormalizedQueryLogItem[] =>
             cached,
             ecs,
             is_clients_filtered,
+            ech_stripped,
         } = log;
 
         const { name: domain, unicode_name: unicodeName, type } = question || {};
@@ -165,6 +167,7 @@ export const normalizeLogs = (logs: QueryLogItem[]): NormalizedQueryLogItem[] =>
             originalResponse: processResponse(original_answer),
             tracker: getTrackerData(domain),
             answer_dnssec,
+            ech_stripped,
             elapsedMs,
             upstream,
             cached,

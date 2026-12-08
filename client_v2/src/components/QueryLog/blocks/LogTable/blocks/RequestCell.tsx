@@ -67,6 +67,21 @@ export const RequestCell = (props: Props) => {
                                 <Icon icon="lock" color="green" class={s.requestIcon} />
                             </Tooltip>
                         </Show>
+
+                        <Show when={props.row.ech_stripped}>
+                            <Tooltip
+                                position="bottomLeft"
+                                overlayClass={s.iconTooltipOverlay}
+                                content={
+                                    <div class={cn(theme.dropdown.menu, s.iconTooltipMenu)}>
+                                        {intl.getMessage('query_log_ech_stripped')}
+                                    </div>
+                                }
+                                class={s.iconTooltipTrigger}
+                            >
+                                <Icon icon="dns_privacy" color="green" class={s.requestIcon} />
+                            </Tooltip>
+                        </Show>
                     </div>
                 </div>
                 <span class={cn(s.secondaryLine, theme.text.t4)}>

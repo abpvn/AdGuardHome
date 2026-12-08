@@ -201,6 +201,7 @@ func newLogEntry(ctx context.Context, logger *slog.Logger, params *AddParams) (e
 
 		Cached:            params.Cached,
 		AuthenticatedData: params.AuthenticatedData,
+		ECHStripped:       params.ECHStripped,
 	}
 
 	if params.ReqECS != nil {

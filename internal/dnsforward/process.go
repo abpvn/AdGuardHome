@@ -64,6 +64,9 @@ type dnsContext struct {
 	// isDHCPHost is true if the request for a local domain name and the DHCP is
 	// available for this request.
 	isDHCPHost bool
+
+	// echStripped shows if ECH parameters were removed from HTTPS/SVCB answers.
+	echStripped bool
 }
 
 // resultCode is the result of a request processing function.

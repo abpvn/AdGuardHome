@@ -1052,5 +1052,7 @@
   "yes_remove": "Có, xóa",
   "yes_reset": "Có, đặt lại",
   "dns_disable_ech": "Bỏ qua ECH (chống DPI)",
-  "dns_disable_ech_desc": "Xóa tham số ECH khỏi phản hồi DNS HTTPS/SVCB. Có thể giúp khi ECH bị DPI can thiệp, nhưng làm giảm quyền riêng tư SNI."
+  "dns_disable_ech_desc": "Xóa tham số ECH khỏi phản hồi DNS HTTPS/SVCB. Có thể giúp khi ECH bị DPI can thiệp, nhưng làm giảm quyền riêng tư SNI.",
+  "query_log_ech_stripped": "Đã bỏ ECH",
+  "query_log_ech_stripped_desc": "Tham số ECH đã được xóa khỏi phản hồi HTTPS/SVCB"
 }

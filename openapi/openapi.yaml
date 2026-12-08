@@ -2226,6 +2226,11 @@
           'description': >
             If true, the response had the Authenticated Data (AD) flag set.
           'type': 'boolean'
+        'ech_stripped':
+          'description': >
+            If true, ECH parameters were removed from HTTPS/SVCB answers by the
+            Bypass ECH (Anti-DPI) setting.
+          'type': 'boolean'
         'client':
           'description': >
             The client's IP address.

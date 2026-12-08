@@ -63,6 +63,7 @@ export type LogEntry = {
     rule: string;
     rules: RuleInfo[];
     answer_dnssec: boolean;
+    ech_stripped: boolean;
     client_proto: string;
     client_id: string;
     ecs: string;

@@ -67,6 +67,7 @@ func (l *queryLog) entryToJSON(
 		"question":            question,
 		"rules":               resultRulesToJSONRules(entry.Result.Rules),
 		"is_clients_filtered": entry.Result.IsClientFiltered,
+		"ech_stripped":        entry.ECHStripped,
 	}
 
 	if entIP.Equal(entry.IP) {

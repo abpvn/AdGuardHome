@@ -107,6 +107,12 @@ export const LogCard = (props: Props) => {
                                         <Icon icon="lock" color="green" class={s.icon} />
                                     </span>
                                 </Show>
+
+                                <Show when={props.entry.ech_stripped}>
+                                    <span class={s.iconWrapper} aria-hidden="true" title={intl.getMessage('query_log_ech_stripped')}>
+                                        <Icon icon="dns_privacy" color="green" class={s.icon} />
+                                    </span>
+                                </Show>
                             </div>
                         </div>
 

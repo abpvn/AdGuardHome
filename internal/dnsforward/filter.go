@@ -185,34 +185,48 @@ func removeIPv6Hints(rr *dns.HTTPS) {
 	})
 }
 
-// removeECHConfig deletes ECH parameters from SVCB/HTTPS RR values.
-func removeECHConfig(values []dns.SVCBKeyValue) (filtered []dns.SVCBKeyValue) {
-	return slices.DeleteFunc(values, func(kv dns.SVCBKeyValue) (del bool) {
-		_, ok := kv.(*dns.SVCBECHConfig)
+// removeECHConfig deletes ECH parameters from SVCB/HTTPS RR values and reports
+// whether any parameter was removed.
+func removeECHConfig(values []dns.SVCBKeyValue) (filtered []dns.SVCBKeyValue, stripped bool) {
+	n := 0
+	for _, kv := range values {
+		if _, ok := kv.(*dns.SVCBECHConfig); ok {
+			stripped = true
+			continue
+		}
 
-		return ok
-	})
+		values[n] = kv
+		n++
+	}
+
+	return values[:n], stripped
 }
 
 // stripECHFromResponse removes ECH parameters from HTTPS/SVCB answers when the
 // effective client setting requires it.
 func (s *Server) stripECHFromResponse(dctx *dnsContext) {
-	if !dctx.setts.ECHDisabled {
+	if !dctx.setts.ECHDisabled || dctx.proxyCtx.Res == nil {
 		return
 	}
 
-	pctx := dctx.proxyCtx
-	if pctx.Res == nil {
-		return
-	}
-
-	for _, rr := range pctx.Res.Answer {
+	for _, rr := range dctx.proxyCtx.Res.Answer {
+		var svcb *dns.SVCB
 		switch v := rr.(type) {
 		case *dns.HTTPS:
-			v.Value = removeECHConfig(v.Value)
+			svcb = &v.SVCB
 		case *dns.SVCB:
-			v.Value = removeECHConfig(v.Value)
+			svcb = v
+		default:
+			continue
 		}
+
+		filtered, stripped := removeECHConfig(svcb.Value)
+		if !stripped {
+			continue
+		}
+
+		svcb.Value = filtered
+		dctx.echStripped = true
 	}
 }
 

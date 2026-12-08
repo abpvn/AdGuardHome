@@ -747,7 +747,7 @@
   "settings_days": "%count% ngày | %count% ngày",
   "settings_domain_names": "Tên miền, mỗi tên miền một dòng",
   "settings_filter_requests": "Yêu cầu lọc",
-  "settings_filter_requests_desc": "Bạn có thể sử dụng <a>Danh sách chặn</a>, <b>Danh sách cho phép</b>và <c>Quy tắc người dùng</c> để thiết lập các quy tắc lọc",
+  "settings_filter_requests_desc": "Bạn có thể sử dụng <a>Danh sách chặn</a>, <b>Danh sách cho phép</b> và <c>Quy tắc người dùng</c> để thiết lập các quy tắc lọc",
   "settings_filtering_and_security": "Lọc và bảo mật",
   "settings_general_short": "Chung",
   "settings_global": "Toàn cầu",

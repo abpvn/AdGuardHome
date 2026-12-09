@@ -109,6 +109,7 @@ func (s *Server) logQuery(dctx *dnsContext, ip net.IP, processingTime time.Durat
 		ClientIP:          ip,
 		Elapsed:           processingTime,
 		AuthenticatedData: dctx.responseAD,
+		ECHStripped:       dctx.echStripped,
 	}
 
 	switch pctx.Proto {

@@ -18,6 +18,8 @@ export interface QueryLogItem {
     upstream?: string;
     /** If true, the response had the Authenticated Data (AD) flag set. */
     answer_dnssec?: boolean;
+    /** If true, ECH parameters were removed from HTTPS/SVCB answers by the Bypass ECH (Anti-DPI) setting. */
+    ech_stripped?: boolean;
     /** The client's IP address. */
     client?: string;
     /** The ClientID, if provided in DoH, DoQ, or DoT. */

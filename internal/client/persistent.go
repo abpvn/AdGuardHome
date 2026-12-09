@@ -111,6 +111,10 @@ type Persistent struct {
 	// FilteringEnabled specifies whether filtering is enabled.
 	FilteringEnabled bool
 
+	// ECHDisabled, if true, strip ECH parameters from HTTPS/SVCB answers.
+	// This can help bypass ECH-triggered DPI interference.
+	ECHDisabled bool
+
 	// SafeBrowsingEnabled specifies whether safe browsing is enabled.
 	SafeBrowsingEnabled bool
 
@@ -334,6 +338,7 @@ func (c *Persistent) ApplyToSettings(setts *filtering.Settings) {
 	setts.ClientSafeSearch = c.SafeSearch
 	setts.SafeBrowsingEnabled = c.SafeBrowsingEnabled
 	setts.ParentalEnabled = c.ParentalEnabled
+	setts.ECHDisabled = c.ECHDisabled
 }
 
 // ShallowClone returns a deep copy of the client, except upstreamConfig,

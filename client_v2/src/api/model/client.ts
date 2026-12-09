@@ -15,6 +15,16 @@ export interface Client {
     filtering_enabled?: boolean;
     parental_enabled?: boolean;
     safebrowsing_enabled?: boolean;
+    /**
+     * NOTE: If `disable_ech` is not set in HTTP API `GET /clients/add`
+     * request then default value (false) will be used.
+     *
+     * If `disable_ech` is not set in HTTP API `GET /clients/update`
+     * request then the existing value will not be changed.
+     *
+     * This behaviour can be changed in the future versions.
+     */
+    disable_ech?: boolean;
     safe_search?: SafeSearchConfig;
     use_global_blocked_services?: boolean;
     blocked_services_schedule?: Schedule;

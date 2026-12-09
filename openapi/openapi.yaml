@@ -1541,6 +1541,12 @@
           'type': 'string'
         'disable_ipv6':
           'type': 'boolean'
+        'disable_ech':
+          'type': 'boolean'
+          'description': >
+            If true, strips ECH parameters from HTTPS/SVCB DNS answers.
+            This can help bypass ECH-triggered DPI interference, but reduces SNI
+            privacy.
         'dnssec_enabled':
           'type': 'boolean'
         'cache_size':
@@ -2220,6 +2226,11 @@
           'description': >
             If true, the response had the Authenticated Data (AD) flag set.
           'type': 'boolean'
+        'ech_stripped':
+          'description': >
+            If true, ECH parameters were removed from HTTPS/SVCB answers by the
+            Bypass ECH (Anti-DPI) setting.
+          'type': 'boolean'
         'client':
           'description': >
             The client's IP address.
@@ -2738,6 +2749,16 @@
           'type': 'boolean'
         'safebrowsing_enabled':
           'type': 'boolean'
+        'disable_ech':
+          'description': |
+            NOTE: If `disable_ech` is not set in HTTP API `GET /clients/add`
+            request then default value (false) will be used.
+
+            If `disable_ech` is not set in HTTP API `GET /clients/update`
+            request then the existing value will not be changed.
+
+            This behaviour can be changed in the future versions.
+          'type': 'boolean'
         'safe_search':
           '$ref': '#/components/schemas/SafeSearchConfig'
         'use_global_blocked_services':
@@ -2955,6 +2976,8 @@
         'parental_enabled':
           'type': 'boolean'
         'safebrowsing_enabled':
+          'type': 'boolean'
+        'disable_ech':
           'type': 'boolean'
         'safe_search':
           '$ref': '#/components/schemas/SafeSearchConfig'

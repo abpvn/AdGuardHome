@@ -86,6 +86,15 @@ export const Protection = () => {
                 />
 
                 <SwitchGroup
+                    id="disable-ech"
+                    title={intl.getMessage('dns_disable_ech')}
+                    description={intl.getMessage('dns_disable_ech_desc')}
+                    checked={clientFormState.disable_ech}
+                    onChange={handleToggle('disable_ech')}
+                    disabled={disabled()}
+                />
+
+                <SwitchGroup
                     id="safe-search"
                     title={intl.getMessage('settings_safe_search')}
                     checked={clientFormState.safe_search.enabled}

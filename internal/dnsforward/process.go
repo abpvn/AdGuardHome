@@ -64,6 +64,9 @@ type dnsContext struct {
 	// isDHCPHost is true if the request for a local domain name and the DHCP is
 	// available for this request.
 	isDHCPHost bool
+
+	// echStripped shows if ECH parameters were removed from HTTPS/SVCB answers.
+	echStripped bool
 }
 
 // resultCode is the result of a request processing function.
@@ -561,6 +564,22 @@ func (s *Server) setCustomUpstream(
 
 		pctx.CustomUpstreamConfig = upsConf
 	}
+}
+
+// processStripECH removes ECH parameters from HTTPS/SVCB answers when enabled.
+// It runs independently of filtering/protection so it can be used as an
+// anti-DPI workaround (Option A).
+func (s *Server) processStripECH(
+	ctx context.Context,
+	l *slog.Logger,
+	dctx *dnsContext,
+) (rc resultCode) {
+	l.DebugContext(ctx, "started processing ech stripping")
+	defer l.DebugContext(ctx, "finished processing ech stripping")
+
+	s.stripECHFromResponse(dctx)
+
+	return resultCodeSuccess
 }
 
 // Apply filtering logic after we have received response from upstream servers.

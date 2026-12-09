@@ -22,6 +22,7 @@ func (s *Server) clientRequestFilteringSettings(dctx *dnsContext) {
 	*setts = filtering.Settings{}
 	s.dnsFilter.SettingsInto(setts)
 	setts.ProtectionEnabled = dctx.protectionEnabled
+	setts.ECHDisabled = s.conf.ECHDisabled
 
 	s.dnsFilter.ApplyGlobalFiltering(dctx.proxyCtx.Addr.Addr(), setts)
 	if dctx.cli != nil {
@@ -182,6 +183,51 @@ func removeIPv6Hints(rr *dns.HTTPS) {
 
 		return ok
 	})
+}
+
+// removeECHConfig deletes ECH parameters from SVCB/HTTPS RR values and reports
+// whether any parameter was removed.
+func removeECHConfig(values []dns.SVCBKeyValue) (filtered []dns.SVCBKeyValue, stripped bool) {
+	n := 0
+	for _, kv := range values {
+		if _, ok := kv.(*dns.SVCBECHConfig); ok {
+			stripped = true
+			continue
+		}
+
+		values[n] = kv
+		n++
+	}
+
+	return values[:n], stripped
+}
+
+// stripECHFromResponse removes ECH parameters from HTTPS/SVCB answers when the
+// effective client setting requires it.
+func (s *Server) stripECHFromResponse(dctx *dnsContext) {
+	if !dctx.setts.ECHDisabled || dctx.proxyCtx.Res == nil {
+		return
+	}
+
+	for _, rr := range dctx.proxyCtx.Res.Answer {
+		var svcb *dns.SVCB
+		switch v := rr.(type) {
+		case *dns.HTTPS:
+			svcb = &v.SVCB
+		case *dns.SVCB:
+			svcb = v
+		default:
+			continue
+		}
+
+		filtered, stripped := removeECHConfig(svcb.Value)
+		if !stripped {
+			continue
+		}
+
+		svcb.Value = filtered
+		dctx.echStripped = true
+	}
 }
 
 // filterHTTPSRecords filters HTTPS answers information through all rule list

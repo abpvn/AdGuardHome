@@ -121,6 +121,9 @@ type AddParams struct {
 
 	// AuthenticatedData shows if the response had the AD bit set.
 	AuthenticatedData bool
+
+	// ECHStripped shows if ECH parameters were removed from HTTPS/SVCB answers.
+	ECHStripped bool
 }
 
 // validate returns an error if the parameters aren't valid.

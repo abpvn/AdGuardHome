@@ -356,6 +356,7 @@ func dnsConfigToInternal(
 		CacheOptimisticMaxAge:    c.CacheOptimisticMaxAge,
 		BogusNXDomain:            c.BogusNXDomain,
 		AAAADisabled:             c.AAAADisabled,
+		ECHDisabled:              c.ECHDisabled,
 		EnableDNSSEC:             c.EnableDNSSEC,
 		EDNSClientSubnet:         ednsClientSubnet,
 		MaxGoroutines:            c.MaxGoroutines,

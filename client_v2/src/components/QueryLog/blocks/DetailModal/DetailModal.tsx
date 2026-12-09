@@ -147,6 +147,11 @@ export const DetailModal = (props: Props) => {
                                 {intl.getMessage('validated_with_dnssec')}
                             </div>
                         </Show>
+                        <Show when={props.entry.ech_stripped}>
+                            <div class={cn(s.row, theme.text.t3, theme.text.semibold)}>
+                                {intl.getMessage('query_log_ech_stripped')}
+                            </div>
+                        </Show>
                         <div
                             class={rowClassName()}
                             data-testid="query-log-detail-time"

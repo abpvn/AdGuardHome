@@ -63,6 +63,7 @@ type clientJSON struct {
 	FilteringEnabled         *bool `json:"filtering_enabled,omitempty"`
 	ParentalEnabled          *bool `json:"parental_enabled,omitempty"`
 	SafeBrowsingEnabled      *bool `json:"safebrowsing_enabled,omitempty"`
+	ECHDisabled              *bool `json:"disable_ech,omitempty"`
 	UseGlobalBlockedServices *bool `json:"use_global_blocked_services,omitempty"`
 	UseGlobalSettings        *bool `json:"use_global_settings,omitempty"`
 	UseGlobalFilters         *bool `json:"use_global_filters,omitempty"`
@@ -311,6 +312,7 @@ func (clients *clientsContainer) jsonToClient(
 	c.FilteringEnabled = ensureBool(cj.FilteringEnabled)
 	c.ParentalEnabled = ensureBool(cj.ParentalEnabled)
 	c.SafeBrowsingEnabled = ensureBool(cj.SafeBrowsingEnabled)
+	c.ECHDisabled = ensureBool(cj.ECHDisabled)
 	c.UseOwnBlockedServices = !ensureBool(cj.UseGlobalBlockedServices)
 	c.UseGlobalFilters = ensureBool(cj.UseGlobalFilters)
 	c.UserRules = ensureStrings(cj.UserRules)
@@ -442,6 +444,7 @@ func clientToJSON(c *client.Persistent, isFull bool) (cj *clientJSON) {
 		ParentalEnabled:     &c.ParentalEnabled,
 		SafeSearchConf:      safeSearchConf,
 		SafeBrowsingEnabled: &c.SafeBrowsingEnabled,
+		ECHDisabled:         &c.ECHDisabled,
 
 		UseGlobalBlockedServices: &useGlobalBlockedServices,
 

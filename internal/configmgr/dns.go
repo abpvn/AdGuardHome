@@ -144,6 +144,10 @@ type DNSConfig struct {
 	// requests.
 	AAAADisabled bool `yaml:"aaaa_disabled"`
 
+	// ECHDisabled, if true, strip ECH parameters from HTTPS/SVCB answers.
+	// This can help bypass ECH-triggered DPI interference.
+	ECHDisabled bool `yaml:"ech_disabled"`
+
 	// AnonymizeClientIP defines if clients' IP addresses should be anonymized
 	// in query log and statistics.
 	AnonymizeClientIP bool `yaml:"anonymize_client_ip"`

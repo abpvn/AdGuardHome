@@ -203,6 +203,7 @@ func newPersistentClient(
 		UID:                   conf.UID,
 		UseOwnSettings:        !conf.UseGlobalSettings,
 		FilteringEnabled:      conf.FilteringEnabled,
+		ECHDisabled:           conf.ECHDisabled,
 		ParentalEnabled:       conf.ParentalEnabled,
 		SafeBrowsingEnabled:   conf.SafeBrowsingEnabled,
 		UseOwnBlockedServices: !conf.UseGlobalBlockedServices,
@@ -346,6 +347,7 @@ func (clients *clientsContainer) WriteDiskConfig(c *configmgr.ClientsConfig) {
 			UpstreamsCacheSize: datasize.ByteSize(cli.UpstreamsCacheSize),
 
 			FilteringEnabled:         cli.FilteringEnabled,
+			ECHDisabled:              cli.ECHDisabled,
 			ParentalEnabled:          cli.ParentalEnabled,
 			SafeBrowsingEnabled:      cli.SafeBrowsingEnabled,
 			UseGlobalBlockedServices: !cli.UseOwnBlockedServices,

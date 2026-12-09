@@ -13,6 +13,7 @@ export interface ClientFindSubEntry {
     filtering_enabled?: boolean;
     parental_enabled?: boolean;
     safebrowsing_enabled?: boolean;
+    disable_ech?: boolean;
     safe_search?: SafeSearchConfig;
     use_global_blocked_services?: boolean;
     blocked_services?: string[];

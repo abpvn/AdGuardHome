@@ -19,6 +19,7 @@ const getInitialClientFormState = (): ClientFormState => ({
     use_global_settings: false,
     filtering_enabled: false,
     safebrowsing_enabled: false,
+    disable_ech: false,
     parental_enabled: false,
     safe_search: {
         enabled: false,
@@ -129,6 +130,7 @@ export const buildFormPayload = (client: Client): Partial<ClientFormState> => ({
     use_global_settings: client.use_global_settings || false,
     filtering_enabled: client.filtering_enabled || false,
     safebrowsing_enabled: client.safebrowsing_enabled || false,
+    disable_ech: client.disable_ech || false,
     parental_enabled: client.parental_enabled || false,
     safe_search: {
         enabled: client.safe_search?.enabled ?? false,
@@ -162,6 +164,7 @@ export const buildClientConfig = (form: ClientFormState) => ({
     use_global_blocked_services: form.use_global_blocked_services,
     filtering_enabled: form.filtering_enabled,
     safebrowsing_enabled: form.safebrowsing_enabled,
+    disable_ech: form.disable_ech,
     parental_enabled: form.parental_enabled,
     safe_search: form.safe_search,
     ignore_querylog: form.ignore_querylog,

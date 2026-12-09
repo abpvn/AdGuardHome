@@ -42,6 +42,12 @@ export interface DNSConfig {
     edns_cs_use_custom?: boolean;
     edns_cs_custom_ip?: string;
     disable_ipv6?: boolean;
+    /**
+     * If true, strips ECH parameters from HTTPS/SVCB DNS answers.
+     * This can help bypass ECH-triggered DPI interference, but reduces SNI
+     * privacy.
+     */
+    disable_ech?: boolean;
     dnssec_enabled?: boolean;
     cache_size?: number;
     cache_ttl_min?: number;

@@ -58,7 +58,11 @@ jobs:
       - name: Set previous version env
         if: ${{ env.VERSION != env.DEV_VERSION_NAME }}
         run: |
-          PREV_VERSION=$(git describe --tags --abbrev=0 ${{env.VERSION}}^)
+          if [[ "${{ env.VERSION }}" == *"b."* ]]; then
+            PREV_VERSION=$(git describe --tags --abbrev=0 ${{env.VERSION}}^)
+          else
+            PREV_VERSION=$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' ${{env.VERSION}}^)
+          fi
           if [[ "$PREV_VERSION" == "v"* ]]
           then
             echo "PREV_VERSION=${PREV_VERSION}" >> $GITHUB_ENV

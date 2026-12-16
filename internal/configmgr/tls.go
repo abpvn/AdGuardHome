@@ -1,6 +1,10 @@
 package configmgr
 
 import (
+	"fmt"
+	"slices"
+
+	"github.com/AdguardTeam/AdGuardHome/internal/aghtls"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/validate"
 )
@@ -23,8 +27,8 @@ type TLSConfig struct {
 	// https://github.com/AdguardTeam/dnscrypt.
 	DNSCryptConfigFile string `yaml:"dnscrypt_config_file"`
 
-	// ServerName is the hostname of the HTTPS/TLS server.
-	ServerName string `yaml:"server_name"`
+	// ServerNames is the hostname(s) of the HTTPS/TLS server.
+	ServerNames []string `yaml:"server_names"`
 
 	// PrivateKey is the PEM-encoded private key.  Must be empty if
 	// [TLSConfig.PrivateKeyPath] is provided.
@@ -71,7 +75,54 @@ func (c *TLSConfig) Validate() (err error) {
 		return errors.ErrNoValue
 	}
 
+	_, err = aghtls.ParseCiphers(c.OverrideTLSCiphers)
+	if err != nil {
+		return fmt.Errorf("override_tls_ciphers: %w", err)
+	}
+
 	// TODO(d.kolyshev):  Add more validations.
 
 	return nil
+}
+
+// ToInternal converts the on-disk TLS configuration to the internal TLS
+// configuration version.  c must not be nil.
+func (c *TLSConfig) ToInternal() (conf *aghtls.ExtendedTLSConfig) {
+	return &aghtls.ExtendedTLSConfig{
+		PrivateKeyPath:     c.PrivateKeyPath,
+		PrivateKey:         c.PrivateKey,
+		ServerNames:        c.ServerNames,
+		DNSCryptConfigFile: c.DNSCryptConfigFile,
+		CertificatePath:    c.CertificatePath,
+		CertificateChain:   c.CertificateChain,
+		OverrideTLSCiphers: slices.Clone(c.OverrideTLSCiphers),
+		PortDNSCrypt:       c.PortDNSCrypt,
+		PortDNSOverQUIC:    c.PortDNSOverQUIC,
+		PortDNSOverTLS:     c.PortDNSOverTLS,
+		PortHTTPS:          c.PortHTTPS,
+		Enabled:            c.Enabled,
+		ForceHTTPS:         c.ForceHTTPS,
+		StrictSNICheck:     c.StrictSNICheck,
+	}
+}
+
+// NewTLSConfig converts the internal TLS configuration to the on-disk TLS
+// configuration.  conf must not be nil.
+func NewTLSConfig(conf *aghtls.ExtendedTLSConfig) (c *TLSConfig) {
+	return &TLSConfig{
+		CertificateChain:   conf.CertificateChain,
+		CertificatePath:    conf.CertificatePath,
+		DNSCryptConfigFile: conf.DNSCryptConfigFile,
+		ServerNames:        conf.ServerNames,
+		PrivateKey:         conf.PrivateKey,
+		PrivateKeyPath:     conf.PrivateKeyPath,
+		OverrideTLSCiphers: slices.Clone(conf.OverrideTLSCiphers),
+		PortDNSCrypt:       conf.PortDNSCrypt,
+		PortDNSOverQUIC:    conf.PortDNSOverQUIC,
+		PortDNSOverTLS:     conf.PortDNSOverTLS,
+		PortHTTPS:          conf.PortHTTPS,
+		Enabled:            conf.Enabled,
+		ForceHTTPS:         conf.ForceHTTPS,
+		StrictSNICheck:     conf.StrictSNICheck,
+	}
 }

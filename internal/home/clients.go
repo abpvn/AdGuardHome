@@ -81,7 +81,8 @@ type BlockedClientChecker interface {
 	IsBlockedClientWithWHOIS(ip netip.Addr, clientID string, findInCacheOnly bool) (blocked bool, rule string, whois *whois.Info)
 }
 
-// Init initializes the clients container.  All arguments must not be nil.
+// Init initializes the clients container.  All arguments except arpDB must not
+// be nil.
 //
 // NOTE:  This function must be called only once.
 //

@@ -738,6 +738,7 @@ export const getSafebrowsingEnableUrl = () => {
 };
 
 /**
+ * Deprecated: Use `PUT /control/safebrowsing` instead.
  * @deprecated
  * @summary Enable safebrowsing
  */
@@ -753,6 +754,7 @@ export const getSafebrowsingDisableUrl = () => {
 };
 
 /**
+ * Deprecated: Use `PUT /control/safebrowsing` instead.
  * @deprecated
  * @summary Disable safebrowsing
  */
@@ -801,6 +803,7 @@ export const getParentalEnableUrl = () => {
 };
 
 /**
+ * Deprecated: Use `PUT /control/parental` instead.
  * @deprecated
  * @summary Enable parental filtering
  */
@@ -816,6 +819,7 @@ export const getParentalDisableUrl = () => {
 };
 
 /**
+ * Deprecated: Use `PUT /control/parental` instead.
  * @deprecated
  * @summary Disable parental filtering
  */

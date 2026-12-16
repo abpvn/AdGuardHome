@@ -20,7 +20,7 @@ import (
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/hostsfile"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
-	"github.com/AdguardTeam/golibs/service"
+	"github.com/AdguardTeam/golibs/netutil/arp"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/golibs/testutil/faketime"
 	"github.com/AdguardTeam/golibs/testutil/servicetest"
@@ -64,21 +64,10 @@ func (c *testHostsContainer) Upd() (updates <-chan *hostsfile.DefaultStorage) {
 	return c.onUpd()
 }
 
-// Interface stores and refreshes the network neighborhood reported by ARP
-// (Address Resolution Protocol).
-type Interface interface {
-	// Refresher updates the stored data.  It must be safe for concurrent use.
-	service.Refresher
-
-	// Neighbors returns the last set of data reported by ARP.  Both the method
-	// and it's result must be safe for concurrent use.
-	Neighbors() (ns []arpdb.Neighbor)
-}
-
 // testARPDB is a mock implementation of the [arpdb.Interface].
 type testARPDB struct {
 	onRefresh   func(ctx context.Context) (err error)
-	onNeighbors func() (ns []arpdb.Neighbor)
+	onNeighbors func() (ns []*arp.Neighbor)
 }
 
 // type check
@@ -90,7 +79,7 @@ func (c *testARPDB) Refresh(ctx context.Context) (err error) {
 }
 
 // Neighbors implements the [arpdb.Interface] interface for *testARP.
-func (c *testARPDB) Neighbors() (ns []arpdb.Neighbor) {
+func (c *testARPDB) Neighbors() (ns []*arp.Neighbor) {
 	return c.onNeighbors()
 }
 
@@ -203,7 +192,7 @@ func TestStorage_Add_hostsfile(t *testing.T) {
 func TestStorage_Add_arp(t *testing.T) {
 	var (
 		mu        sync.Mutex
-		neighbors []arpdb.Neighbor
+		neighbors []*arp.Neighbor
 
 		cliIP1   = netip.MustParseAddr("1.1.1.1")
 		cliName1 = "client_one"
@@ -214,7 +203,7 @@ func TestStorage_Add_arp(t *testing.T) {
 
 	a := &testARPDB{
 		onRefresh: func(_ context.Context) (err error) { return nil },
-		onNeighbors: func() (ns []arpdb.Neighbor) {
+		onNeighbors: func() (ns []*arp.Neighbor) {
 			mu.Lock()
 			defer mu.Unlock()
 
@@ -239,7 +228,7 @@ func TestStorage_Add_arp(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 
-			neighbors = []arpdb.Neighbor{{
+			neighbors = []*arp.Neighbor{{
 				Name: cliName1,
 				IP:   cliIP1,
 			}}
@@ -258,7 +247,7 @@ func TestStorage_Add_arp(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 
-			neighbors = []arpdb.Neighbor{{
+			neighbors = []*arp.Neighbor{{
 				Name: cliName2,
 				IP:   cliIP2,
 			}}
@@ -372,10 +361,10 @@ func TestClientsDHCP(t *testing.T) {
 		HWAddr:   cliMAC3,
 	}}
 
-	arpCh := make(chan []arpdb.Neighbor, 1)
+	arpCh := make(chan []*arp.Neighbor, 1)
 	arpDB := &testARPDB{
 		onRefresh: func(_ context.Context) (err error) { return nil },
-		onNeighbors: func() (ns []arpdb.Neighbor) {
+		onNeighbors: func() (ns []*arp.Neighbor) {
 			select {
 			case ns = <-arpCh:
 				return ns
@@ -420,7 +409,7 @@ func TestClientsDHCP(t *testing.T) {
 
 	require.True(t, t.Run("find_runtime_lower_priority", func(t *testing.T) {
 		// Add a lower-priority client.
-		ns := []arpdb.Neighbor{{
+		ns := []*arp.Neighbor{{
 			Name: cliName1,
 			IP:   cliIP1,
 		}}
@@ -438,7 +427,7 @@ func TestClientsDHCP(t *testing.T) {
 		//
 		// TODO(a.garipov):  Consider adding ways of explicitly clearing runtime
 		// sources by source.
-		ns = []arpdb.Neighbor{{
+		ns = []*arp.Neighbor{{
 			Name: otherARPCliName,
 			IP:   otherARPCliIP,
 		}}

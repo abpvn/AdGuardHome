@@ -74,7 +74,7 @@ type configuration struct {
 	HTTPConfig configmgr.HTTPConfig `yaml:"http"`
 
 	// Users are the clients capable for accessing the web interface.
-	Users []webUser `yaml:"users"`
+	Users []*configmgr.WebUser `yaml:"users"`
 	// AuthAttempts is the maximum number of failed login attempts a user
 	// can do before being blocked.
 	AuthAttempts uint `yaml:"auth_attempts"`
@@ -86,7 +86,7 @@ type configuration struct {
 	// Language is a two-letter ISO 639-1 language code.
 	Language string `yaml:"language"`
 	// Theme is a UI theme for current user.
-	Theme Theme `yaml:"theme"`
+	Theme configmgr.Theme `yaml:"theme"`
 
 	// TODO(a.garipov): Make DNS and the fields below pointers and validate
 	// and/or reset on explicit nulling.
@@ -403,7 +403,7 @@ var config = &configuration{
 	},
 	OSConfig:      &osConfig{},
 	SchemaVersion: configmigrate.LastSchemaVersion,
-	Theme:         ThemeAuto,
+	Theme:         configmgr.ThemeAuto,
 }
 
 // configFilePath returns the absolute, symlink-resolved path to the current

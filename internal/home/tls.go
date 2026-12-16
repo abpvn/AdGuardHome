@@ -158,3 +158,8 @@ func tlsConfigStatusFromConf(s *aghtls.TLSConfigStatus) (status *tlsConfigStatus
 		ValidPair:         s.ValidPair,
 	}
 }
+
+// ToInternal converts the TLS settings to the internal TLS configuration.
+func (s *tlsConfigSettings) ToInternal() (conf *aghtls.ExtendedTLSConfig) {
+	return confFromTLSSettings(s)
+}

@@ -13,29 +13,90 @@ import (
 
 // FilteringConfig is the on-disk filtering configuration.
 type FilteringConfig struct {
-	BlockingIPv6               netip.Addr        `yaml:"blocking_ipv6"`
-	BlockingIPv4               netip.Addr        `yaml:"blocking_ipv4"`
-	BlockedServices            *BlockedServices  `yaml:"blocked_services"`
-	ProtectionDisabledUntil    *time.Time        `yaml:"protection_disabled_until"`
-	SafeSearchConf             *SafeSearch       `yaml:"safe_search"`
-	DataDir                    string            `yaml:"-"`
-	ParentalBlockHost          string            `yaml:"parental_block_host"`
-	SafeBrowsingBlockHost      string            `yaml:"safebrowsing_block_host"`
-	BlockingMode               string            `yaml:"blocking_mode"`
-	Rewrites                   []*LegacyRewrite  `yaml:"rewrites"`
-	SafeFSPatterns             []string          `yaml:"safe_fs_patterns"`
-	SafeSearchCacheSize        uint              `yaml:"safesearch_cache_size"`
-	ParentalCacheSize          uint              `yaml:"parental_cache_size"`
-	SafeBrowsingCacheSize      uint              `yaml:"safebrowsing_cache_size"`
-	MaxHTTPSize                datasize.ByteSize `yaml:"max_http_size"`
-	CacheTime                  uint              `yaml:"cache_time"`
-	BlockedResponseTTL         uint32            `yaml:"blocked_response_ttl"`
-	FiltersUpdateIntervalHours uint32            `yaml:"filters_update_interval"`
-	FilteringEnabled           bool              `yaml:"filtering_enabled"`
-	ParentalEnabled            bool              `yaml:"parental_enabled"`
-	ProtectionEnabled          bool              `yaml:"protection_enabled"`
-	RewritesEnabled            bool              `yaml:"rewrites_enabled"`
-	SafeBrowsingEnabled        bool              `yaml:"safebrowsing_enabled"`
+	// BlockingIPv6 is the IP address to be returned for a blocked AAAA request.
+	BlockingIPv6 netip.Addr `yaml:"blocking_ipv6"`
+
+	// BlockingIPv4 is the IP address to be returned for a blocked A request.
+	BlockingIPv4 netip.Addr `yaml:"blocking_ipv4"`
+
+	// BlockedServices is the configuration of blocked services.  Per-client
+	// settings can override this configuration.
+	BlockedServices *BlockedServices `yaml:"blocked_services"`
+
+	// ProtectionDisabledUntil is the timestamp until when the protection is
+	// disabled.
+	ProtectionDisabledUntil *time.Time `yaml:"protection_disabled_until"`
+
+	// SafeSearchConf is the safe search configuration.
+	SafeSearchConf *SafeSearch `yaml:"safe_search"`
+
+	// DataDir is the working data directory used for filter files.
+	DataDir string `yaml:"-"`
+
+	// ParentalBlockHost is the IP (or domain name) which is used to respond to
+	// DNS requests blocked by parental control.
+	ParentalBlockHost string `yaml:"parental_block_host"`
+
+	// SafeBrowsingBlockHost is the IP (or domain name) which is used to respond
+	// to DNS requests blocked by safe-browsing.
+	SafeBrowsingBlockHost string `yaml:"safebrowsing_block_host"`
+
+	// BlockingMode defines the way how blocked responses are constructed.
+	BlockingMode string `yaml:"blocking_mode"`
+
+	// Rewrites is a list of legacy DNS rewrite records.
+	Rewrites []*LegacyRewrite `yaml:"rewrites"`
+
+	// SafeFSPatterns are the patterns for matching which local filtering-rule
+	// files can be added.
+	SafeFSPatterns []string `yaml:"safe_fs_patterns"`
+
+	// SafeSearchCacheSize is the size of the safe search cache, in bytes.
+	//
+	// TODO(d.kolyshev): Use datasize.ByteSize.
+	SafeSearchCacheSize uint `yaml:"safesearch_cache_size"`
+
+	// ParentalCacheSize is the size of the parental control cache, in bytes.
+	//
+	// TODO(d.kolyshev): Use datasize.ByteSize.
+	ParentalCacheSize uint `yaml:"parental_cache_size"`
+
+	// SafeBrowsingCacheSize is the size of the safe browsing cache, in bytes.
+	//
+	// TODO(d.kolyshev): Use datasize.ByteSize.
+	SafeBrowsingCacheSize uint `yaml:"safebrowsing_cache_size"`
+
+	// MaxHTTPSize defines the maximum size of the HTTP body.  It must be
+	// positive.
+	MaxHTTPSize datasize.ByteSize `yaml:"max_http_size"`
+
+	// CacheTime is the TTL of a cache element, in minutes.
+	//
+	// TODO(d.kolyshev):  Use timeutil.Duration.
+	CacheTime uint `yaml:"cache_time"`
+
+	// BlockedResponseTTL is the time-to-live value for blocked responses.  If
+	// 0, then default value is used (3600).
+	BlockedResponseTTL uint32 `yaml:"blocked_response_ttl"`
+
+	// FiltersUpdateIntervalHours is the time period to update filters
+	// (in hours).
+	FiltersUpdateIntervalHours uint32 `yaml:"filters_update_interval"`
+
+	// FilteringEnabled indicates whether or not use filter lists.
+	FilteringEnabled bool `yaml:"filtering_enabled"`
+
+	// ParentalEnabled indicates whether parental control is enabled.
+	ParentalEnabled bool `yaml:"parental_enabled"`
+
+	// ProtectionEnabled defines whether or not use any of filtering features.
+	ProtectionEnabled bool `yaml:"protection_enabled"`
+
+	// RewritesEnabled indicates whether legacy rewrites are applied.
+	RewritesEnabled bool `yaml:"rewrites_enabled"`
+
+	// SafeBrowsingEnabled indicates whether safe browsing is enabled.
+	SafeBrowsingEnabled bool `yaml:"safebrowsing_enabled"`
 }
 
 // BlockedServices is the configuration of blocked services.

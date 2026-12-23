@@ -555,6 +555,7 @@ func setupDNSFilteringConf(
 	}
 
 	fltConf.ApplyClientFiltering = globalContext.clients.storage.ApplyClientFiltering
+	fltConf.RebuildInvalidatedClients = globalContext.clients.rebuildInvalidatedClientEngines
 
 	// TODO(s.chzhen):  Use empty interface.
 	if hc != nil && config.DNS.HostsFileEnabled {

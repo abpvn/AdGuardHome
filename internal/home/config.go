@@ -602,7 +602,6 @@ func validateConfig(ctx context.Context, l *slog.Logger, fileData []byte) (err e
 		config.Filtering.FiltersUpdateIntervalHours = 24
 	}
 
-
 	if config.TLS.Enabled && config.TLS.PortHTTPS != 0 && len(config.HTTPConfig.DoH.Routes) == 0 {
 		l.WarnContext(ctx, "no dns-over-https routes configured; dns-over-https is not served")
 	}

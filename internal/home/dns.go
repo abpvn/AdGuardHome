@@ -131,7 +131,6 @@ func initDNS(
 		return err
 	}
 
-
 	// Download GeoIP database if needed
 	err = downloadGeoIPDatabase(ctx, baseLogger)
 	if err != nil {
@@ -409,8 +408,8 @@ func newServerConfig(
 		AddressUpdater:   &globalContext.clients,
 		InitialAddresses: initialAddresses,
 		CatchPanics:      true,
-		UseRDNS:  clientSrcConf.RDNS,
-		UseWHOIS: clientSrcConf.WHOIS,
+		UseRDNS:          clientSrcConf.RDNS,
+		UseWHOIS:         clientSrcConf.WHOIS,
 	}
 
 	return newConf, nil

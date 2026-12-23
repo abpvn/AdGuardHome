@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
@@ -94,7 +95,7 @@ func (clients *clientsContainer) Init(
 	dhcpServer client.DHCP,
 	etcHosts *aghnet.HostsContainer,
 	arpDB arpdb.Interface,
-	filteringConf *filtering.Config,
+	filteringConf *configmgr.FilteringConfig,
 	sigHdlr *signalHandler,
 	confModifier agh.ConfigModifier,
 	httpReg aghhttp.Registrar,
@@ -155,8 +156,6 @@ func (clients *clientsContainer) Init(
 
 	sigHdlr.addClientStorage(clients.storage)
 
-	filteringConf.ApplyClientFiltering = clients.storage.ApplyClientFiltering
-
 	return nil
 }
 
@@ -201,10 +200,9 @@ func newPersistentClient(
 		SafeSearchConf:        safeSearchConf,
 		Name:                  conf.Name,
 		Upstreams:             conf.Upstreams,
-		UID:                   conf.UID,
+		UID:                   client.UID(conf.UID),
 		UseOwnSettings:        !conf.UseGlobalSettings,
 		FilteringEnabled:      conf.FilteringEnabled,
-		ECHDisabled:           conf.ECHDisabled,
 		ParentalEnabled:       conf.ParentalEnabled,
 		SafeBrowsingEnabled:   conf.SafeBrowsingEnabled,
 		UseOwnBlockedServices: !conf.UseGlobalBlockedServices,
@@ -212,8 +210,6 @@ func newPersistentClient(
 		IgnoreStatistics:      conf.IgnoreStatistics,
 		UpstreamsCacheEnabled: conf.UpstreamsCacheEnabled,
 		UpstreamsCacheSize:    uint32(conf.UpstreamsCacheSize),
-		UseGlobalFilters:      conf.UseGlobalFilters,
-		UserRules:             slices.Clone(conf.UserRules),
 	}
 
 	err = cli.SetIDs(conf.IDs)
@@ -249,7 +245,6 @@ func newPersistentClient(
 	cli.BlockedServices = bs
 
 	cli.Tags = slices.Clone(conf.Tags)
-	cli.SetFilters(conf.WhitelistFilters, conf.Filters)
 
 	return cli, nil
 }
@@ -336,19 +331,15 @@ func (clients *clientsContainer) WriteDiskConfig(c *configmgr.ClientsConfig) {
 
 			Name: cli.Name,
 
-			IDs:              cli.Identifiers(),
-			Tags:             slices.Clone(cli.Tags),
-			Filters:          slices.Clone(cli.Filters),
-			WhitelistFilters: slices.Clone(cli.WhitelistFilters),
-			Upstreams:        slices.Clone(cli.Upstreams),
-			UserRules:        slices.Clone(cli.UserRules),
+			IDs:       cli.Identifiers(),
+			Tags:      slices.Clone(cli.Tags),
+			Upstreams: slices.Clone(cli.Upstreams),
 
-			UID: cli.UID,
+			UID: uuid.UUID(cli.UID),
 
 			UpstreamsCacheSize: datasize.ByteSize(cli.UpstreamsCacheSize),
 
 			FilteringEnabled:         cli.FilteringEnabled,
-			ECHDisabled:              cli.ECHDisabled,
 			ParentalEnabled:          cli.ParentalEnabled,
 			SafeBrowsingEnabled:      cli.SafeBrowsingEnabled,
 			UseGlobalBlockedServices: !cli.UseOwnBlockedServices,
@@ -356,7 +347,6 @@ func (clients *clientsContainer) WriteDiskConfig(c *configmgr.ClientsConfig) {
 			IgnoreStatistics:         cli.IgnoreStatistics,
 			UpstreamsCacheEnabled:    cli.UpstreamsCacheEnabled,
 			UseGlobalSettings:        !cli.UseOwnSettings,
-			UseGlobalFilters:         cli.UseGlobalFilters,
 		})
 
 		return true

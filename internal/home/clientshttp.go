@@ -473,7 +473,7 @@ func appendClientFilter(addedFiltersIndexs []int, filtersYAML []filtering.Filter
 					names := map[string]string{}
 					names[clientName] = fy.Name
 					cfy := filtering.ClientFilterYAML{FilterYAML: &fy, Names: names}
-					config.Filtering.ClientsFilters = append(config.Filtering.ClientsFilters, cfy)
+					config.ClientsFilters = append(config.ClientsFilters, cfy)
 				}
 			}
 		}
@@ -656,8 +656,8 @@ func (clients *clientsContainer) bulkDeleteClientFilter(needDeleteIdx []int) (ha
 	deletedFilter := 0
 	for _, deleteIdx := range needDeleteIdx {
 		adjustedDeleteIdx := deleteIdx - deletedFilter
-		deleted := config.Filtering.ClientsFilters[adjustedDeleteIdx]
-		config.Filtering.ClientsFilters = slices.Delete(config.Filtering.ClientsFilters, adjustedDeleteIdx, adjustedDeleteIdx+1)
+		deleted := config.ClientsFilters[adjustedDeleteIdx]
+		config.ClientsFilters = slices.Delete(config.ClientsFilters, adjustedDeleteIdx, adjustedDeleteIdx+1)
 		p := deleted.Path(config.Filtering.DataDir)
 		err := os.Remove(p)
 		if err != nil {
@@ -694,7 +694,7 @@ func (clients *clientsContainer) updateClientsFiltersByClient(fy *filtering.Clie
 // bulkUpdateClientFilters delete or disable filter that does not used or enabled by any client
 func (clients *clientsContainer) bulkUpdateClientFilters(delClientName *string) {
 	var needDeleteIdx []int
-	for idx, fy := range config.Filtering.ClientsFilters {
+	for idx, fy := range config.ClientsFilters {
 		fy := fy
 		needDelete := true
 		shoudEnable := false

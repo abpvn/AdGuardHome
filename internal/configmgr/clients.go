@@ -2,9 +2,8 @@ package configmgr
 
 import (
 	"math"
+	"uuid"
 
-	"github.com/AdguardTeam/AdGuardHome/internal/client"
-	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/c2h5oh/datasize"
@@ -36,9 +35,6 @@ type ClientSourcesConfig struct {
 
 	// WHOIS enables the WHOIS source of runtime clients.
 	WHOIS bool `yaml:"whois"`
-
-	// CacheSize is the maximum number of cached runtime client addresses.
-	CacheSize int `yaml:"cache_size"`
 }
 
 // Client represents the on-disk persistent client.
@@ -59,20 +55,11 @@ type Client struct {
 	// Tags are the tags of the client.
 	Tags []string `yaml:"tags"`
 
-	// Filters are the blocking filter lists of the client.
-	Filters []filtering.FilterYAML `yaml:"filters"`
-
-	// WhitelistFilters are the allowing filter lists of the client.
-	WhitelistFilters []filtering.FilterYAML `yaml:"whitelist_filters"`
-
-	// UserRules are the custom filtering rules of the client.
-	UserRules []string `yaml:"user_rules"`
-
 	// Upstreams are the custom upstream DNS servers of the client.
 	Upstreams []string `yaml:"upstreams"`
 
 	// UID is the unique identifier of the persistent client.
-	UID client.UID `yaml:"uid"`
+	UID uuid.UUID `yaml:"uid"`
 
 	// UpstreamsCacheSize is the DNS cache size.  It must not be greater than
 	// [math.MaxUint32].
@@ -80,9 +67,6 @@ type Client struct {
 
 	// FilteringEnabled indicates if filtering is enabled for the client.
 	FilteringEnabled bool `yaml:"filtering_enabled"`
-
-	// ECHDisabled indicates if ECH should be stripped from HTTPS/SVCB answers.
-	ECHDisabled bool `yaml:"ech_disabled"`
 
 	// IgnoreQueryLog indicates if the client's queries are excluded from the
 	// query log.
@@ -108,9 +92,6 @@ type Client struct {
 	// UseGlobalSettings indicates if the client uses the global filtering
 	// settings.
 	UseGlobalSettings bool `yaml:"use_global_settings"`
-
-	// UseGlobalFilters indicates if the client uses the global filters.
-	UseGlobalFilters bool `yaml:"use_global_filters"`
 }
 
 // type check

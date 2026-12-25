@@ -361,6 +361,21 @@ func (d *DNSFilter) filterAdd(flt FilterYAML) (err error) {
 	return nil
 }
 
+// ensureFilterIDs assigns new IDs to filters that don't have one.
+func (d *DNSFilter) ensureFilterIDs(ctx context.Context, flts []FilterYAML) {
+	for i := range flts {
+		flt := &flts[i]
+		if flt.ID == 0 {
+			newID := d.idGen.next()
+			d.logger.WarnContext(ctx, "filter has no id", "idx", i, "new_id", newID)
+			flt.ID = newID
+		}
+		if flt.UID == (rulelist.UID{}) {
+			flt.UID = rulelist.NewUID()
+		}
+	}
+}
+
 // LoadFilters loads filters from the disk and assigns IDs/UIDs when missing.
 func (d *DNSFilter) LoadFilters(ctx context.Context, flts []FilterYAML) {
 	for i := range flts {

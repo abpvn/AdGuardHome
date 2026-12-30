@@ -35,6 +35,27 @@ type ClientSourcesConfig struct {
 
 	// WHOIS enables the WHOIS source of runtime clients.
 	WHOIS bool `yaml:"whois"`
+
+	// CacheSize is the maximum number of cached runtime client addresses.
+	CacheSize int `yaml:"cache_size"`
+}
+
+// ClientFilter is a per-client filter list entry stored in config.
+type ClientFilter struct {
+	// URL is the filter list URL or local file path.
+	URL string `yaml:"url"`
+
+	// Name is the display name of the filter list.
+	Name string `yaml:"name"`
+
+	// UID is the unique identifier of the filter list.
+	UID string `yaml:"uid,omitempty"`
+
+	// ID is the legacy numeric identifier of the filter list.
+	ID int `yaml:"id"`
+
+	// Enabled indicates whether the filter is active.
+	Enabled bool `yaml:"enabled"`
 }
 
 // Client represents the on-disk persistent client.
@@ -58,6 +79,15 @@ type Client struct {
 	// Upstreams are the custom upstream DNS servers of the client.
 	Upstreams []string `yaml:"upstreams"`
 
+	// Filters is the list of blocklist filters for the client.
+	Filters []ClientFilter `yaml:"filters"`
+
+	// WhitelistFilters is the list of allowlist filters for the client.
+	WhitelistFilters []ClientFilter `yaml:"whitelist_filters"`
+
+	// UserRules is the list of custom filtering rules for the client.
+	UserRules []string `yaml:"user_rules"`
+
 	// UID is the unique identifier of the persistent client.
 	UID uuid.UUID `yaml:"uid"`
 
@@ -67,6 +97,12 @@ type Client struct {
 
 	// FilteringEnabled indicates if filtering is enabled for the client.
 	FilteringEnabled bool `yaml:"filtering_enabled"`
+
+	// ECHDisabled, if true, strip ECH parameters from HTTPS/SVCB answers.
+	ECHDisabled bool `yaml:"ech_disabled"`
+
+	// UseGlobalFilters specifies whether the client uses the global filters.
+	UseGlobalFilters bool `yaml:"use_global_filters"`
 
 	// IgnoreQueryLog indicates if the client's queries are excluded from the
 	// query log.

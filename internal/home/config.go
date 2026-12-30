@@ -394,6 +394,7 @@ var config = &configuration{
 			RDNS:      true,
 			DHCP:      true,
 			HostsFile: true,
+			CacheSize: 5000,
 		},
 	},
 	GeoIP: &geoIPConfig{

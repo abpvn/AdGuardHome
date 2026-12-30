@@ -18,6 +18,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/client"
 	"github.com/AdguardTeam/AdGuardHome/internal/configmgr"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
+	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/safesearch"
 	"github.com/AdguardTeam/AdGuardHome/internal/querylog"
 	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
@@ -25,6 +26,7 @@ import (
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/timeutil"
+	"github.com/AdguardTeam/urlfilter/rules"
 	"github.com/c2h5oh/datasize"
 )
 
@@ -175,6 +177,44 @@ func (clients *clientsContainer) Start(ctx context.Context) (err error) {
 	return clients.storage.Start(ctx)
 }
 
+func configmgrFiltersToFiltering(flts []configmgr.ClientFilter) []filtering.FilterYAML {
+	out := make([]filtering.FilterYAML, 0, len(flts))
+	for _, f := range flts {
+		var uid rulelist.UID
+		if f.UID != "" {
+			if parsed, err := uuid.Parse(f.UID); err == nil {
+				uid = rulelist.UID(parsed)
+			}
+		}
+		out = append(out, filtering.FilterYAML{
+			Enabled: f.Enabled,
+			URL:     f.URL,
+			Name:    f.Name,
+			UID:     uid,
+			Filter:  filtering.Filter{ID: rules.ListID(f.ID)},
+		})
+	}
+	return out
+}
+
+func filteringFiltersToConfigmgr(flts []filtering.FilterYAML) []configmgr.ClientFilter {
+	out := make([]configmgr.ClientFilter, 0, len(flts))
+	for _, f := range flts {
+		uid := ""
+		if f.UID != (rulelist.UID{}) {
+			uid = uuid.UUID(f.UID).String()
+		}
+		out = append(out, configmgr.ClientFilter{
+			Enabled: f.Enabled,
+			URL:     f.URL,
+			Name:    f.Name,
+			UID:     uid,
+			ID:      int(f.ID),
+		})
+	}
+	return out
+}
+
 // newPersistentClient returns an initialized persistent client if there are no
 // errors.  baseLogger must not be nil, conf must be valid.
 func newPersistentClient(
@@ -203,6 +243,7 @@ func newPersistentClient(
 		UID:                   client.UID(conf.UID),
 		UseOwnSettings:        !conf.UseGlobalSettings,
 		FilteringEnabled:      conf.FilteringEnabled,
+		ECHDisabled:           conf.ECHDisabled,
 		ParentalEnabled:       conf.ParentalEnabled,
 		SafeBrowsingEnabled:   conf.SafeBrowsingEnabled,
 		UseOwnBlockedServices: !conf.UseGlobalBlockedServices,
@@ -210,6 +251,8 @@ func newPersistentClient(
 		IgnoreStatistics:      conf.IgnoreStatistics,
 		UpstreamsCacheEnabled: conf.UpstreamsCacheEnabled,
 		UpstreamsCacheSize:    uint32(conf.UpstreamsCacheSize),
+		UseGlobalFilters:      conf.UseGlobalFilters,
+		UserRules:             slices.Clone(conf.UserRules),
 	}
 
 	err = cli.SetIDs(conf.IDs)
@@ -245,6 +288,7 @@ func newPersistentClient(
 	cli.BlockedServices = bs
 
 	cli.Tags = slices.Clone(conf.Tags)
+	cli.SetFilters(configmgrFiltersToFiltering(conf.WhitelistFilters), configmgrFiltersToFiltering(conf.Filters))
 
 	return cli, nil
 }
@@ -331,15 +375,20 @@ func (clients *clientsContainer) WriteDiskConfig(c *configmgr.ClientsConfig) {
 
 			Name: cli.Name,
 
-			IDs:       cli.Identifiers(),
-			Tags:      slices.Clone(cli.Tags),
-			Upstreams: slices.Clone(cli.Upstreams),
+			IDs:              cli.Identifiers(),
+			Tags:             slices.Clone(cli.Tags),
+			Upstreams:        slices.Clone(cli.Upstreams),
+			UserRules:        slices.Clone(cli.UserRules),
+			Filters:          filteringFiltersToConfigmgr(cli.Filters),
+			WhitelistFilters: filteringFiltersToConfigmgr(cli.WhitelistFilters),
 
 			UID: uuid.UUID(cli.UID),
 
 			UpstreamsCacheSize: datasize.ByteSize(cli.UpstreamsCacheSize),
 
 			FilteringEnabled:         cli.FilteringEnabled,
+			ECHDisabled:              cli.ECHDisabled,
+			UseGlobalFilters:         cli.UseGlobalFilters,
 			ParentalEnabled:          cli.ParentalEnabled,
 			SafeBrowsingEnabled:      cli.SafeBrowsingEnabled,
 			UseGlobalBlockedServices: !cli.UseOwnBlockedServices,

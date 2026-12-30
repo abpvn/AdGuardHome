@@ -155,7 +155,18 @@ func parseFilterURL(urlStr string) (u *url.URL, err error) {
 		}, nil
 	}
 
-	return url.Parse(urlStr)
+	u, err = url.Parse(urlStr)
+	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			// Return only the underlying error.
+			return nil, urlErr.Err
+		}
+
+		return nil, err
+	}
+
+	return u, nil
 }
 
 // toRuleListFilters converts flts into rule-list filters.  Invalid filters are
@@ -168,7 +179,7 @@ func (d *DNSFilter) toRuleListFilters(
 	for _, f := range flts {
 		flt, err := f.toInternal(d.safeFSPatterns)
 		if err != nil {
-			d.logger.WarnContext(ctx, "filter to rule-list", "url", f.URL, slogutil.KeyError, err)
+			d.logger.WarnContext(ctx, "filter to rule-list", "id", f.ID, slogutil.KeyError, err)
 
 			continue
 		}
@@ -215,14 +226,7 @@ func (d *DNSFilter) filterSetProperties(
 	}
 
 	flt := &filters[i]
-	d.logger.DebugContext(
-		context.TODO(),
-		"updating filter",
-		"name", newList.Name,
-		"url", newList.URL,
-		"enabled", newList.Enabled,
-		"filter_url", flt.URL,
-	)
+	d.logger.DebugContext(context.TODO(), "updating filter", "name", newList.Name, "old_id", flt.ID)
 
 	defer func(oldURL, oldName string, oldEnabled bool, oldUpdated time.Time, oldRulesCount int) {
 		if err != nil {
@@ -940,7 +944,7 @@ func (d *DNSFilter) updateFilterList(
 		updateFlags = append(updateFlags, updated)
 		if err != nil {
 			failNum++
-			d.logger.ErrorContext(ctx, "updating filter", "url", uf.URL, slogutil.KeyError, err)
+			d.logger.ErrorContext(ctx, "updating filter", "id", uf.ID, slogutil.KeyError, err)
 		}
 	}
 
@@ -1171,7 +1175,7 @@ func (d *DNSFilter) Update(filter *FilterYAML) (b bool, err error) {
 // updateIntl updates the flt rewriting it's actual file.  It returns true if
 // the actual update has been performed.  flt must not be nil.
 func (d *DNSFilter) updateIntl(ctx context.Context, flt *FilterYAML) (ok bool, err error) {
-	d.logger.DebugContext(ctx, "downloading update for filter", "id", flt.ID, "url", flt.URL)
+	d.logger.DebugContext(ctx, "downloading update for filter", "id", flt.ID)
 
 	var res *rulelist.ParseResult
 
@@ -1265,7 +1269,7 @@ func (d *DNSFilter) finalizeUpdate(
 	id := flt.ID
 	if !updated {
 		if returned == nil {
-			d.logger.DebugContext(ctx, "skipping filter with no changes", "id", id, "url", flt.URL)
+			d.logger.DebugContext(ctx, "skipping filter with no changes", "id", id)
 		}
 
 		return errors.WithDeferred(returned, file.Cleanup())
